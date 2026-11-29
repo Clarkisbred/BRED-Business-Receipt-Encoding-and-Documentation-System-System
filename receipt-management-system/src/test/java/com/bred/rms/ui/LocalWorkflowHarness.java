@@ -80,8 +80,11 @@ public final class LocalWorkflowHarness {
             throw new IllegalArgumentException("The temporary directory path is invalid.", error);
         }
         Path canonicalTempRoot = tempRoot.toRealPath();
+        Path canonicalRequestedParent = requested.getParent() == null
+                ? null
+                : requested.getParent().toRealPath();
         String name = requested.getFileName() == null ? "" : requested.getFileName().toString();
-        if (!canonicalTempRoot.equals(requested.getParent())
+        if (!canonicalTempRoot.equals(canonicalRequestedParent)
                 || !name.startsWith(TEST_DIRECTORY_PREFIX)
                 || name.length() == TEST_DIRECTORY_PREFIX.length()) {
             throw new IllegalArgumentException(
