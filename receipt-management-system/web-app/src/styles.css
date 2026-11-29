@@ -829,9 +829,20 @@ tbody td:nth-child(3) {
   white-space: nowrap;
 }
 
+.workspace-content .table-scroll thead th {
+  left: auto;
+  right: auto;
+  text-align: left;
+}
+
+.workspace-content .module-page .table-scroll thead th.is-numeric {
+  text-align: left;
+}
+
 .module-page .table-scroll table.receipt-register-table {
-  min-width: 964px;
+  min-width: 1096px;
   table-layout: fixed;
+  border-collapse: collapse;
 }
 
 .module-page .table-scroll table:not(.receipt-register-table) {
@@ -873,7 +884,17 @@ tbody td:nth-child(3) {
   width: 132px;
 }
 
-.module-actions-heading,
+.receipt-register-table th:nth-child(8),
+.receipt-register-table td:nth-child(8) {
+  width: 132px;
+}
+
+.module-actions-heading {
+  width: 132px;
+  min-width: 132px;
+  white-space: nowrap !important;
+}
+
 .module-row-actions {
   width: 132px;
   min-width: 132px;

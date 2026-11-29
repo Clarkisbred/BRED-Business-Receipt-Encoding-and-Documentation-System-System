@@ -19,13 +19,28 @@ const projectPage: ModulePageData = {
     { label: 'Total projects', value: '1' },
     { label: 'Project income', value: '₱500,000.00', note: 'Approved and recorded billings' },
   ],
-  columns: [{ key: 'name', label: 'Project' }, { key: 'code', label: 'Code' }, { key: 'income', label: 'Project income', numeric: true }],
+  columns: [
+    { key: 'name', label: 'Project' },
+    { key: 'code', label: 'Code' },
+    { key: 'contractAmount', label: 'Original Contract Amount', numeric: true },
+    { key: 'income', label: 'Project income', numeric: true },
+  ],
   fields: [
     { key: 'name', label: 'Project name', type: 'text', required: true },
     { key: 'contractAmount', label: 'Contract amount', type: 'number', required: false },
     { key: 'revisedContractAmount', label: 'Revised contract amount', type: 'number', required: false },
   ],
-  rows: [{ id: 'project-1', values: { name: 'North site', code: 'N-01', contractAmount: '500000', revisedContractAmount: '500000', income: '₱500,000.00' } }],
+  rows: [{
+    id: 'project-1',
+    values: {
+      name: 'North site',
+      code: 'N-01',
+      fundSource: 'PEO DDN',
+      contractAmount: '500000',
+      revisedContractAmount: '500000',
+      income: '₱500,000.00',
+    },
+  }],
   canCreate: true,
   canEdit: true,
   canDelete: false,
@@ -67,9 +82,12 @@ const receiptPage: ModulePageData = {
   columns: [
     { key: 'receiptNo', label: 'Receipt no.' },
     { key: 'date', label: 'Date' },
+    { key: 'type', label: 'Document type' },
     { key: 'supplier', label: 'Supplier' },
+    { key: 'supplierTaxClassification', label: 'Supplier tax class' },
     { key: 'project', label: 'Project' },
-    { key: 'netTotal', label: 'Net payable', numeric: true },
+    { key: 'classification', label: 'Category' },
+    { key: 'netTotal', label: 'Net Payable', numeric: true },
   ],
   fields: [],
   rows: [
@@ -78,7 +96,9 @@ const receiptPage: ModulePageData = {
       values: {
         receiptNo: 'R-100',
         date: '2026-03-10',
+        type: 'Official receipt',
         supplier: 'North Supply',
+        supplierTaxClassification: 'UNCLASSIFIED',
         supplierTin: '123-456',
         project: 'North site',
         projectId: 'project-1',
@@ -97,7 +117,9 @@ const receiptPage: ModulePageData = {
       values: {
         receiptNo: 'R-200',
         date: '2026-02-01',
+        type: 'Official receipt',
         supplier: 'South Supply',
+        supplierTaxClassification: 'UNCLASSIFIED',
         project: 'South site',
         projectId: 'project-2',
         classification: 'Labor',
@@ -247,6 +269,16 @@ describe('ModuleWorkspace', () => {
 
     expect(screen.getByText('No matching records')).toBeInTheDocument();
     expect(screen.queryByText('North site')).not.toBeInTheDocument();
+  });
+
+  it('shows original contract amount in place of fund source in the project table', async () => {
+    render(<ModuleWorkspace module="PROJECTS" />);
+
+    const table = await screen.findByRole('table');
+    expect(within(table).getByRole('columnheader', { name: 'Original Contract Amount' })).toBeInTheDocument();
+    expect(within(table).queryByRole('columnheader', { name: 'Fund source' })).not.toBeInTheDocument();
+    expect(within(table).getAllByRole('row')[1]?.querySelectorAll('td')[2]).toHaveTextContent('₱500,000.00');
+    expect(within(table).queryByText('PEO DDN')).not.toBeInTheDocument();
   });
 
   it('submits a new record through the Java-backed module API', async () => {
@@ -433,10 +465,16 @@ describe('ModuleWorkspace', () => {
       .toBeInTheDocument();
   });
 
-  it('filters receipts by date and supplier and opens real receipt details', async () => {
+  it('filters receipts, keeps Net Payable aligned, and opens receipt details', async () => {
     loadModulePage.mockResolvedValueOnce(receiptPage);
     render(<ModuleWorkspace module="RECEIPTS" />);
 
+    const table = await screen.findByRole('table');
+    const netPayableHeader = within(table).getByRole('columnheader', { name: 'Net Payable' });
+    expect(netPayableHeader).toHaveClass('is-numeric');
+    expect(within(table).getAllByRole('columnheader')[6]).toHaveTextContent('Category');
+    expect(netPayableHeader).toBe(within(table).getAllByRole('columnheader')[7]);
+    expect(within(table).getAllByRole('row')[1]?.querySelectorAll('td')[7]).toHaveClass('is-numeric');
     expect(await screen.findByRole('button', { name: 'View receipt R-100' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'View receipt R-200' })).toBeInTheDocument();
 
