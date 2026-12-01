@@ -30,4 +30,15 @@ class ReactDesktopPanelTest {
         assertFalse(ReactDesktopPanel.isTrustedMainFrameUrl(
                 true, origin + "/untrusted", origin));
     }
+
+    @Test
+    void allowsMapIframesWithoutAllowingUntrustedTopLevelNavigation() {
+        String origin = "http://127.0.0.1:51321";
+
+        assertFalse(ReactDesktopPanel.shouldBlockNavigation(true, origin + "/", origin));
+        assertTrue(ReactDesktopPanel.shouldBlockNavigation(
+                true, "https://www.openstreetmap.org/export/embed.html", origin));
+        assertFalse(ReactDesktopPanel.shouldBlockNavigation(
+                false, "https://www.openstreetmap.org/export/embed.html", origin));
+    }
 }

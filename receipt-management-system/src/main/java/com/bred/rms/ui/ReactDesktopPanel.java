@@ -263,8 +263,8 @@ public final class ReactDesktopPanel extends JPanel {
                 @Override
                 public boolean onBeforeBrowse(CefBrowser requestBrowser, CefFrame frame, CefRequest request,
                                               boolean userGesture, boolean isRedirect) {
-                    return frame == null || !frame.isMain()
-                            || !isTrustedRendererUrl(request.getURL(), expectedOrigin);
+                    return frame == null
+                            || shouldBlockNavigation(frame.isMain(), request.getURL(), expectedOrigin);
                 }
 
                 @Override
@@ -349,6 +349,10 @@ public final class ReactDesktopPanel extends JPanel {
         } catch (IllegalArgumentException malformed) {
             return false;
         }
+    }
+
+    static boolean shouldBlockNavigation(boolean mainFrame, String targetUrl, String expectedOrigin) {
+        return mainFrame && !isTrustedRendererUrl(targetUrl, expectedOrigin);
     }
 
     static boolean isTrustedMainFrameUrl(boolean mainFrame, String failedUrl, String expectedOrigin) {
