@@ -16,6 +16,7 @@ interface ModuleSelectProps {
   onChange: (event: SelectChangeEvent) => void;
   id?: string;
   name?: string;
+  placeholder?: string;
   required?: boolean | undefined;
   disabled?: boolean;
   'aria-label'?: string;
@@ -34,6 +35,7 @@ export function ModuleSelect({
   onChange,
   id,
   name,
+  placeholder,
   required,
   disabled,
   'aria-label': ariaLabel,
@@ -121,6 +123,7 @@ export function ModuleSelect({
         aria-controls={listId}
         aria-activedescendant={open && activeIndex >= 0 ? `${listId}-option-${activeIndex}` : undefined}
         value={open && query ? query : selectedOption?.text ?? value}
+        placeholder={placeholder}
         onFocus={() => {
           setQuery('');
           setOpen(true);

@@ -1161,7 +1161,8 @@ tbody td:nth-child(3) {
   background: transparent;
 }
 
-.module-field .module-select-native {
+.module-field .module-select-native,
+.login-company-select-wrap .module-select-native {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -1172,6 +1173,30 @@ tbody td:nth-child(3) {
   clip: rect(0, 0, 0, 0);
   white-space: nowrap;
   clip-path: inset(50%);
+}
+
+.login-company-select-wrap .module-select-control {
+  width: auto;
+  min-height: 40px;
+  flex: 1 1 auto;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.login-company-select-wrap .module-select-control:focus-within,
+.login-company-select-wrap .module-select-control.is-open {
+  border-color: transparent;
+  box-shadow: none;
+}
+
+.login-company-select-wrap .module-select-control > input {
+  width: 100%;
+  min-height: 40px;
+  padding: 0 4px 0 0;
+  color: var(--text);
+  background: transparent;
 }
 
 .receipt-category-control > input {

@@ -13,6 +13,7 @@ import {
 import { desktopBridgeError, desktopRequest } from '../api/desktop';
 import { useAuth } from '../auth/AuthProvider';
 import { LoginBackground3D } from './LoginBackground3D';
+import { ModuleSelect } from './ModuleSelect';
 
 interface CompanyOption {
   id: string;
@@ -335,24 +336,35 @@ export function Login() {
                 <label htmlFor="register-company">
                   {registrationRole === 'admin' ? 'Company to create' : 'Company to join'}
                 </label>
-                <span className="login-input-wrap">
-                  <Building2 aria-hidden="true" size={18} />
-                  <input
-                    autoComplete="organization"
-                    id="register-company"
-                    list={registrationRole === 'encoder' ? 'bred-companies' : undefined}
-                    value={company}
-                    onChange={(event) => setCompany(event.target.value)}
-                    placeholder={registrationRole === 'admin' ? 'Enter a new company name' : 'Choose a company'}
-                    required
-                    disabled={registrationRole === 'encoder' && companiesLoading}
-                  />
-                  {registrationRole === 'encoder' && (
-                    <datalist id="bred-companies">
-                      {companies.map((option) => <option key={option.id} value={option.name} />)}
-                    </datalist>
-                  )}
-                </span>
+                {registrationRole === 'encoder' ? (
+                  <span className="login-input-wrap login-company-select-wrap">
+                    <Building2 aria-hidden="true" size={18} />
+                    <ModuleSelect
+                      id="register-company"
+                      value={company}
+                      placeholder="Choose a company"
+                      onChange={(event) => setCompany(event.target.value)}
+                      required
+                      disabled={companiesLoading}
+                    >
+                      {companies.map((option) => (
+                        <option key={option.id} value={option.name}>{option.name}</option>
+                      ))}
+                    </ModuleSelect>
+                  </span>
+                ) : (
+                  <span className="login-input-wrap">
+                    <Building2 aria-hidden="true" size={18} />
+                    <input
+                      autoComplete="organization"
+                      id="register-company"
+                      value={company}
+                      onChange={(event) => setCompany(event.target.value)}
+                      placeholder="Enter a new company name"
+                      required
+                    />
+                  </span>
+                )}
                 {registrationRole === 'encoder' && (
                   <p className="login-field-hint">
                     {companiesLoading
