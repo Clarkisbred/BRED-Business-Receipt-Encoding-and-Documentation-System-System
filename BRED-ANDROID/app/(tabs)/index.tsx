@@ -209,7 +209,7 @@ export default function DashboardScreen() {
               Add your first receipt to start tracking company spending.
             </Text>
             <Link href="/receipts/new" asChild>
-              <Pressable accessibilityRole="button" style={[styles.emptyAction, { borderColor: colors.line }]}>
+              <Pressable accessibilityRole="button" style={StyleSheet.flatten([styles.emptyAction, { borderColor: colors.line }])}>
                 <Text style={[styles.link, { color: colors.accent }]}>Add your first receipt</Text>
                 <Ionicons name="arrow-forward" size={18} color={colors.accent} />
               </Pressable>

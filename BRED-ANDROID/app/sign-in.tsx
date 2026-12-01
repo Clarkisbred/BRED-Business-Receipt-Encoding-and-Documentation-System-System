@@ -9,6 +9,7 @@ import {
   View,
 } from 'react-native';
 import { Link, Redirect } from 'expo-router';
+import { Ionicons } from '@expo/vector-icons';
 import { ActionButton, Field, Notice, Screen } from '../src/ui/components';
 import { useAuth } from '../src/auth/AuthProvider';
 import { useAppTheme } from '../src/ui/theme';
@@ -61,6 +62,7 @@ export default function SignInScreen() {
             {error || message ? <Notice message={error ?? message ?? ''} error /> : null}
             <Field
               label="Email address"
+              labelIcon={<Ionicons name="mail-outline" size={16} color={colors.muted} />}
               value={email}
               onChangeText={setEmail}
               placeholder="name@company.com"
@@ -72,6 +74,7 @@ export default function SignInScreen() {
             />
             <Field
               label="Password"
+              labelIcon={<Ionicons name="lock-closed-outline" size={16} color={colors.muted} />}
               value={password}
               onChangeText={setPassword}
               placeholder="Enter your password"
@@ -90,6 +93,7 @@ export default function SignInScreen() {
             />
             <Link href="/reset-password" asChild>
               <Pressable accessibilityRole="button" style={styles.resetLink}>
+                <Ionicons name="key-outline" size={16} color={colors.accent} />
                 <Text style={{ color: colors.accent }}>Forgot password?</Text>
               </Pressable>
             </Link>
@@ -113,6 +117,6 @@ const styles = StyleSheet.create({
   title: { fontSize: 32, fontWeight: '700', lineHeight: 39 },
   subtitle: { fontSize: 16, lineHeight: 23, marginTop: 8, marginBottom: 30 },
   form: { gap: 18 },
-  resetLink: { minHeight: 44, alignItems: 'center', justifyContent: 'center' },
+  resetLink: { minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7 },
   footnote: { marginTop: 24, textAlign: 'center', fontSize: 13, lineHeight: 19 },
 });

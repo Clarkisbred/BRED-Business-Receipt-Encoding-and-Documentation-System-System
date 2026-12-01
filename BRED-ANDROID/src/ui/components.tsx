@@ -52,12 +52,16 @@ export function Card({ children, style }: { children: ReactNode; style?: object 
 
 export function Field({
   label,
+  labelIcon,
   ...inputProps
-}: TextInputProps & { label: string }) {
+}: TextInputProps & { label: string; labelIcon?: ReactNode }) {
   const colors = useAppTheme();
   return (
     <View style={styles.field}>
-      <Text style={[styles.fieldLabel, { color: colors.text }]}>{label}</Text>
+      <View style={styles.fieldLabelRow}>
+        {labelIcon ? <View accessibilityElementsHidden importantForAccessibility="no">{labelIcon}</View> : null}
+        <Text style={[styles.fieldLabel, { color: colors.text }]}>{label}</Text>
+      </View>
       <TextInput
         {...inputProps}
         accessibilityLabel={label}
@@ -190,6 +194,7 @@ const styles = StyleSheet.create({
   subtitle: { fontSize: 15, lineHeight: 21 },
   card: { borderWidth: 1, borderRadius: 16, padding: 16, gap: 9 },
   field: { gap: 7 },
+  fieldLabelRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   fieldLabel: { fontSize: 14, fontWeight: '600' },
   choiceList: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   choice: { minHeight: 44, paddingHorizontal: 13, borderRadius: 10, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },

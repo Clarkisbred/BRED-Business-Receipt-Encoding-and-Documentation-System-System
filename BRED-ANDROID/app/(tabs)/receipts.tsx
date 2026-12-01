@@ -151,7 +151,7 @@ export default function ReceiptsScreen() {
           </ScrollView>
         )}
         <Link href="/receipts/new" asChild>
-          <Pressable accessibilityRole="button" accessibilityLabel="Add receipt" style={[styles.addButton, { backgroundColor: colors.accent }]}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Add receipt" style={StyleSheet.flatten([styles.addButton, { backgroundColor: colors.accent }])}>
             <Ionicons name="add" size={24} color="#FFFFFF" />
             <Text style={styles.addButtonText}>Add receipt</Text>
           </Pressable>
