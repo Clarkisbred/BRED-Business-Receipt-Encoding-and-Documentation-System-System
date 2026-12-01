@@ -1,6 +1,8 @@
 package com.bred.rms.api;
 
 import com.bred.rms.models.User;
+import com.bred.rms.models.Company;
+import com.bred.rms.models.Role;
 import com.bred.rms.services.AuthException;
 import com.bred.rms.security.Module;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -10,7 +12,15 @@ import java.util.List;
 interface LocalApiBackend {
     User login(String email, char[] password) throws AuthException;
     User current();
+    default User restoreSession() throws AuthException { return current(); }
     void logout();
+    default List<Company> availableCompanies() {
+        throw new UnsupportedOperationException("Company applications are unavailable.");
+    }
+    default void registerAccount(String fullName, String email, Role role, java.util.UUID companyId,
+                                String companyName, char[] password) throws AuthException {
+        throw new AuthException("Account registration is not available.");
+    }
     LocalApiServer.DashboardData dashboard();
     default LocalApiServer.ModulePageData modulePage(Module module) {
         throw new UnsupportedOperationException("React workspace data is unavailable.");

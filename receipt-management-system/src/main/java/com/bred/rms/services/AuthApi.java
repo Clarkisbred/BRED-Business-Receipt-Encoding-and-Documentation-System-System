@@ -16,6 +16,9 @@ public interface AuthApi {
     /** The signed-in user, or null. */
     User current();
 
+    /** Restores a previously persisted session, or returns null when none is available. */
+    default User restoreSession() throws AuthException { return current(); }
+
     /** Signs out. */
     void logout();
 

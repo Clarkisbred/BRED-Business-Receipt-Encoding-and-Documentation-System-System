@@ -40,6 +40,7 @@ import com.bred.rms.services.ConstructionDataService;
 import com.bred.rms.supabase.AuthClient;
 import com.bred.rms.supabase.RestClient;
 import com.bred.rms.supabase.SessionManager;
+import com.bred.rms.supabase.RefreshTokenStore;
 import com.bred.rms.supabase.SupabaseHttp;
 
 /** Wires the application together once. Panels get what they need from here. */
@@ -115,7 +116,7 @@ public final class AppContext {
     public static AppContext create(AppConfig config) {
         SupabaseHttp http = new SupabaseHttp(config);
         AuthClient authClient = new AuthClient(http);
-        SessionManager sessions = new SessionManager(authClient);
+        SessionManager sessions = new SessionManager(authClient, RefreshTokenStore.forCurrentPlatform());
         RestClient rest = new RestClient(http, sessions);
         var receiptRepo = new SupabaseReceiptRepository(rest);
         var supplierRepo = new SupabaseSupplierRepository(rest);

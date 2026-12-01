@@ -34,6 +34,7 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
+import java.util.function.Consumer;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
@@ -85,6 +86,7 @@ public final class ReactDesktopPanel extends JPanel {
             """;
 
     private final LocalApiServer api;
+    private final Consumer<Throwable> onFailure;
     private final JPanel message = new JPanel(new BorderLayout(0, 12));
     private final JLabel status = new JLabel("Loading BRED workspace…", JLabel.CENTER);
     private final JButton retry = new JButton("Retry");
@@ -93,9 +95,16 @@ public final class ReactDesktopPanel extends JPanel {
     private CefClient cefClient;
     private volatile CefBrowser browser;
     private CefMessageRouter messageRouter;
+    private boolean failed;
+    private boolean failureNotified;
 
     public ReactDesktopPanel(LocalApiServer api) {
+        this(api, error -> { });
+    }
+
+    public ReactDesktopPanel(LocalApiServer api, Consumer<Throwable> onFailure) {
         this.api = api;
+        this.onFailure = onFailure;
         setLayout(new BorderLayout());
         setBorder(BorderFactory.createEmptyBorder(20, 20, 20, 20));
         status.getAccessibleContext().setAccessibleName("Loading BRED workspace");
@@ -307,6 +316,7 @@ public final class ReactDesktopPanel extends JPanel {
     }
 
     private void showFailure(Throwable error) {
+        failed = true;
         LOGGER.log(Level.WARNING, "The embedded React interface could not be started.", error);
         status.setText("The React interface could not start. The Swing interface is still available.");
         if (message.getParent() != this) {
@@ -317,6 +327,22 @@ public final class ReactDesktopPanel extends JPanel {
         retry.setVisible(true);
         revalidate();
         repaint();
+        if (!failureNotified) {
+            failureNotified = true;
+            onFailure.accept(error);
+        }
+    }
+
+    public boolean hasFailed() { return failed; }
+
+    public void notifySessionExpired() {
+        CefBrowser currentBrowser = browser;
+        if (currentBrowser != null && !failed) {
+            currentBrowser.executeJavaScript(
+                    "if (typeof window.bredDesktopSessionExpiredCallback === 'function') "
+                            + "window.bredDesktopSessionExpiredCallback()",
+                    currentBrowser.getURL(), 0);
+        }
     }
 
     private static Path runtimeRoot() {

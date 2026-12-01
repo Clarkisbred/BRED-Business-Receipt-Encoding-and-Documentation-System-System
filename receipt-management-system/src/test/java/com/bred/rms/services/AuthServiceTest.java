@@ -4,6 +4,9 @@ import com.bred.rms.models.Role;
 import com.bred.rms.models.User;
 import com.bred.rms.repositories.supabase.SupabaseUserRepository;
 import com.bred.rms.supabase.AuthClient;
+import com.bred.rms.supabase.RefreshTokenStore;
+import com.bred.rms.supabase.SessionManager;
+import com.bred.rms.supabase.RestClient;
 import com.bred.rms.support.TestEnv;
 import org.junit.jupiter.api.Test;
 
@@ -33,6 +36,34 @@ class AuthServiceTest {
 
     private static AuthService service(TestEnv env) {
         return new AuthService(new AuthClient(env.http), env.sessions, new SupabaseUserRepository(env.rest));
+    }
+
+    @Test
+    void restoresSessionFromStoredRefreshTokenAndRotatesTheStoredToken() throws Exception {
+        try (TestEnv env = new TestEnv()) {
+            RefreshTokenStore store = new RefreshTokenStore() {
+                private String refreshToken = "saved-refresh";
+
+                @Override public String read() { return refreshToken; }
+                @Override public void save(String value) { refreshToken = value; }
+                @Override public void clear() { refreshToken = null; }
+            };
+            SessionManager sessions = new SessionManager(new AuthClient(env.http), store);
+            RestClient rest = new RestClient(env.http, sessions);
+            env.fake.on("POST", "/auth/v1/token", 200, tokenResponse());
+            env.fake.on("GET", "/rest/v1/profiles", 200, profile(true));
+
+            AuthService auth = new AuthService(new AuthClient(env.http), sessions,
+                    new SupabaseUserRepository(rest));
+            User restored = auth.restoreSession();
+
+            assertEquals(UUID.fromString(UID), restored.id());
+            assertEquals("refA", store.read());
+            assertTrue(env.fake.requests("POST", "/auth/v1/token").get(0)
+                    .bodyString().contains("\"refresh_token\":\"saved-refresh\""));
+            auth.logout();
+            assertEquals(null, store.read());
+        }
     }
 
     @Test

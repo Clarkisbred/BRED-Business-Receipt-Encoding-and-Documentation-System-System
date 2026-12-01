@@ -53,6 +53,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [message, setMessage] = useState<string | null>(null);
   const [configurationError, setConfigurationError] = useState<string | null>(desktopBridgeError);
   const generation = useRef(0);
+  const sessionExpired = useRef(false);
 
   useEffect(() => {
     const initializeSession = () => {
@@ -71,6 +72,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             setProfile(validateProfile(session.user));
             setConfigurationError(null);
             setMessage(null);
+            sessionExpired.current = false;
             setStatus('signed-in');
           } catch (error) {
             setProfile(null);
@@ -83,7 +85,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           if (error instanceof DesktopApiError && error.status === 401) {
             setProfile(null);
             setConfigurationError(null);
-            setMessage(null);
+            setMessage(sessionExpired.current ? 'Your session expired. Please sign in again.' : null);
+            sessionExpired.current = false;
           } else {
             setProfile(null);
             setConfigurationError(messageFrom(error));
@@ -94,9 +97,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
 
     window.bredDesktopReadyCallback = initializeSession;
+    const handleExpiredSession = () => {
+      sessionExpired.current = true;
+      setMessage('Your session expired. Please sign in again.');
+      initializeSession();
+    };
+    window.bredDesktopSessionExpiredCallback = handleExpiredSession;
     initializeSession();
     return () => {
       generation.current += 1;
+      if (window.bredDesktopSessionExpiredCallback === handleExpiredSession) {
+        delete window.bredDesktopSessionExpiredCallback;
+      }
       if (window.bredDesktopReadyCallback === initializeSession) {
         delete window.bredDesktopReadyCallback;
       }

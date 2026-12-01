@@ -51,7 +51,7 @@ public final class MainWindow extends JFrame {
     private final JPanel root = new JPanel(cards);
     private final AppContext ctx;
     private final LocalApiServer localApi;
-    private final LoginPanel login;
+    private LoginPanel login;
     private Shell shell;
     private ReactDesktopPanel reactPanel;
     private UpdatePreferences updatePreferences;
@@ -81,26 +81,26 @@ public final class MainWindow extends JFrame {
         }
 
         if (ctx == null) {
-            login = null;
             root.add(new SetupPanel(setupProblem), "setup");
             cards.show(root, "setup");
             return;
         }
-        login = new LoginPanel(this::attemptLogin, (fullName, email, role, companyId, companyName, password, done) ->
-                BackgroundTask.run(() -> {
-                    try {
-                        ctx.auth.registerAccount(fullName, email, role, companyId, companyName, password);
-                    } catch (AuthException e) {
-                        throw new RegistrationFailure(e.getMessage());
-                    }
-                    return Boolean.TRUE;
-                }, ignored -> done.accept(null), error -> done.accept(
-                        error instanceof RegistrationFailure ? error.getMessage() : UiErrors.friendly(error))),
-                ctx.userRepository::availableCompanies);
-        login.setHint(ctx.loginHint);
-        login.setReleaseVersion(AppVersion.current());
-        root.add(login, "login");
-        cards.show(root, "login");
+        if (localApi != null && ReactDesktopPanel.isSupportedPlatform()) {
+            reactPanel = new ReactDesktopPanel(localApi, error -> showSwingLoginFallback());
+            root.add(reactPanel, "react");
+            cards.show(root, "react");
+            reactPanel.start();
+        } else {
+            showSwingLoginFallback();
+        }
+        ctx.auth.onSessionExpired(() -> SwingUtilities.invokeLater(() -> {
+            if (reactPanel != null && !reactPanel.hasFailed()) {
+                reactPanel.notifySessionExpired();
+            } else {
+                showLogin();
+                if (login != null) login.showMessage("Your session expired. Please sign in again.");
+            }
+        }));
         refreshReleaseVersion();
 
         updatePreferences = new UpdatePreferences();
@@ -149,21 +149,32 @@ public final class MainWindow extends JFrame {
         }
     }
 
+    private void showSwingLoginFallback() {
+        if (login == null) {
+            login = new LoginPanel(this::attemptLogin, (fullName, email, role, companyId, companyName, password, done) ->
+                    BackgroundTask.run(() -> {
+                        try {
+                            ctx.auth.registerAccount(fullName, email, role, companyId, companyName, password);
+                        } catch (AuthException e) {
+                            throw new RegistrationFailure(e.getMessage());
+                        }
+                        return Boolean.TRUE;
+                    }, ignored -> done.accept(null), error -> done.accept(
+                            error instanceof RegistrationFailure ? error.getMessage() : UiErrors.friendly(error))),
+                    ctx.userRepository::availableCompanies);
+            login.setHint(ctx.loginHint);
+            login.setReleaseVersion(AppVersion.current());
+            root.add(login, "login");
+        }
+        cards.show(root, "login");
+    }
+
     private void attemptLogin(String email, char[] password, java.util.function.Consumer<String> done) {
         BackgroundTask.run(() -> ctx.auth.login(email, password), user -> {
-            ctx.auth.onSessionExpired(() -> javax.swing.SwingUtilities.invokeLater(() -> {
-                showLogin();
-                login.showMessage("Your session expired. Please sign in again.");
-            }));
             shell = new Shell(ctx, this::signOut, updatePreferences, updateWorkflow);
             root.add(shell, "shell");
-            if (localApi != null && ReactDesktopPanel.isSupportedPlatform()) {
-                if (reactPanel == null) {
-                    reactPanel = new ReactDesktopPanel(localApi);
-                    root.add(reactPanel, "react");
-                }
+            if (reactPanel != null && !reactPanel.hasFailed()) {
                 cards.show(root, "react");
-                reactPanel.start();
             } else {
                 cards.show(root, "shell");
             }
@@ -176,14 +187,12 @@ public final class MainWindow extends JFrame {
         BackgroundTask.run(() -> { ctx.auth.logout(); return null; }, ignored -> {
             showLogin();
             refreshReleaseVersion();
-        }, error -> {
-            showLogin();
-            refreshReleaseVersion();
-        });
+        }, error -> JOptionPane.showMessageDialog(this, UiErrors.friendly(error),
+                "Sign out failed", JOptionPane.ERROR_MESSAGE));
     }
 
     private void refreshReleaseVersion() {
-        if (ctx.appReleases == null) return;
+        if (ctx.appReleases == null || login == null) return;
         BackgroundTask.run(ctx.appReleases::current,
                 release -> login.setReleaseVersion(release.version()),
                 error -> login.setReleaseVersionUnavailable());
@@ -345,13 +354,14 @@ public final class MainWindow extends JFrame {
     }
 
     private void showLogin() {
+        showSwingLoginFallback();
         if (shell != null) root.remove(shell);
         shell = null;
         if (reactPanel != null) {
             root.remove(reactPanel);
             reactPanel = null;
         }
-        login.reset();
+        if (login != null) login.reset();
         cards.show(root, "login");
         root.revalidate();
         root.repaint();

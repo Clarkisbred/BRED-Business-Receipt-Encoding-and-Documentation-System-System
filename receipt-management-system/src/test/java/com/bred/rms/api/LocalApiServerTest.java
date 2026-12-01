@@ -1,6 +1,7 @@
 package com.bred.rms.api;
 
 import com.bred.rms.models.AccountStatus;
+import com.bred.rms.models.Company;
 import com.bred.rms.models.Role;
 import com.bred.rms.models.User;
 import com.bred.rms.services.AuthException;
@@ -88,6 +89,52 @@ class LocalApiServerTest {
             assertFalse(themeJson.path("appearance").asText().isBlank());
             assertFalse(themeJson.path("background").asText().isBlank());
             assertTrue(themeJson.path("chart1").asText().startsWith("#"));
+        }
+    }
+
+    @Test
+    void persistsTheSelectedWorkspaceForTheSignedInAccount() throws Exception {
+        FakeBackend backend = new FakeBackend();
+        backend.current = backend.user;
+        try (LocalApiServer api = LocalApiServer.startForTesting(backend)) {
+            LocalApiServer.RendererBootstrap bootstrap = api.rendererBootstrap();
+            URI origin = URI.create(bootstrap.origin());
+
+            HttpResponse<String> saved = send(apiRequest(origin, bootstrap.token(), "/api/v1/workspace")
+                    .header("Content-Type", "application/json")
+                    .PUT(HttpRequest.BodyPublishers.ofString("{\"activeModule\":\"LIVE_MAP\"}"))
+                    .build());
+            assertEquals(204, saved.statusCode());
+
+            HttpResponse<String> restored = send(apiRequest(origin, bootstrap.token(), "/api/v1/workspace")
+                    .GET().build());
+            assertEquals(200, restored.statusCode());
+            assertEquals("LIVE_MAP", JSON.readTree(restored.body()).path("activeModule").asText());
+        }
+    }
+
+    @Test
+    void servesRegistrationOptionsAndClearsTheSubmittedPasswordBuffer() throws Exception {
+        FakeBackend backend = new FakeBackend();
+        try (LocalApiServer api = LocalApiServer.startForTesting(backend)) {
+            LocalApiServer.RendererBootstrap bootstrap = api.rendererBootstrap();
+            URI origin = URI.create(bootstrap.origin());
+
+            HttpResponse<String> companies = send(apiRequest(origin, bootstrap.token(),
+                    "/api/v1/registration/companies").GET().build());
+            assertEquals(200, companies.statusCode());
+            assertEquals("Test Company", JSON.readTree(companies.body()).get(0).path("name").asText());
+
+            HttpResponse<String> submitted = send(apiRequest(origin, bootstrap.token(), "/api/v1/registration")
+                    .header("Content-Type", "application/json")
+                    .POST(HttpRequest.BodyPublishers.ofString(
+                            "{\"fullName\":\"Test User\",\"email\":\"user@example.test\","
+                                    + "\"role\":\"encoder\",\"companyId\":\""
+                                    + backend.user.companyId() + "\",\"password\":\"Password123\"}"))
+                    .build());
+            assertEquals(204, submitted.statusCode());
+            assertNotNull(backend.registrationPassword);
+            for (char value : backend.registrationPassword) assertEquals('\0', value);
         }
     }
 
@@ -341,6 +388,7 @@ class LocalApiServerTest {
         private int mapSearchCalls;
         private String lastModuleAction;
         private char[] passwordReference;
+        private char[] registrationPassword;
         private User current;
 
         @Override public User login(String email, char[] password) throws AuthException {
@@ -354,6 +402,15 @@ class LocalApiServerTest {
         @Override public User current() { return current; }
 
         @Override public void logout() { current = null; }
+
+        @Override public List<Company> availableCompanies() {
+            return List.of(new Company(user.companyId(), user.companyName()));
+        }
+
+        @Override public void registerAccount(String fullName, String email, Role role, UUID companyId,
+                                              String companyName, char[] password) {
+            registrationPassword = password;
+        }
 
         @Override public LocalApiServer.DashboardData dashboard() {
             assertNotNull(current);

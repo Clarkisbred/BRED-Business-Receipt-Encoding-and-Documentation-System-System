@@ -35,18 +35,54 @@ public final class AuthService implements AuthApi {
         } catch (SupabaseException e) {
             throw new AuthException(signInMessage(e));
         }
-        sessions.set(session);
         try {
-            User u = users.findById(session.userId()).orElse(null);
-            if (u == null) throw fail("This account has no profile yet. Ask an administrator to set it up.");
-            if (u.accountStatus() == AccountStatus.PENDING) throw fail("Your registration is pending administrator approval.");
-            if (u.accountStatus() == AccountStatus.REJECTED) throw fail("Your registration was rejected. Please contact an administrator.");
-            if (!u.active()) throw fail("This account is inactive.");
-            current = u;
-            return u;
+            sessions.set(session);
+        } catch (IllegalStateException storageFailure) {
+            throw new AuthException("BRED could not securely save this session. Check Windows Credential Manager and try again.");
+        }
+        try {
+            return loadProfile(session);
         } catch (RepositoryException e) {
             throw fail(e.getMessage());
         }
+    }
+
+    @Override
+    public synchronized User restoreSession() throws AuthException {
+        if (current != null) return current;
+        if (!sessions.hasStoredSession()) return null;
+
+        Session session;
+        try {
+            session = sessions.restore();
+        } catch (SupabaseException error) {
+            if (error.isNetworkError() || error.status() < 0) {
+                throw new AuthException("Can't reach the server. Check your internet connection.");
+            }
+            return null;
+        } catch (IllegalStateException storageFailure) {
+            throw new AuthException("BRED could not securely restore this session. Check Windows Credential Manager.");
+        }
+        if (session == null) return null;
+        try {
+            return loadProfile(session);
+        } catch (RepositoryException error) {
+            throw new AuthException(error.getMessage());
+        }
+    }
+
+    private User loadProfile(Session session) throws RepositoryException, AuthException {
+        User user = users.findById(session.userId()).orElse(null);
+        if (user == null) throw fail("This account has no profile yet. Ask an administrator to set it up.");
+        if (user.accountStatus() == AccountStatus.PENDING) {
+            throw fail("Your registration is pending administrator approval.");
+        }
+        if (user.accountStatus() == AccountStatus.REJECTED) {
+            throw fail("Your registration was rejected. Please contact an administrator.");
+        }
+        if (!user.active()) throw fail("This account is inactive.");
+        current = user;
+        return user;
     }
 
     /** Validates and submits a registration request without creating a local sign-in session. */
@@ -100,12 +136,12 @@ public final class AuthService implements AuthApi {
     public User current() { return current; }
 
     public void logout() {
-        try {
-            String token = sessions.current().map(Session::accessToken).orElse(null);
-            if (token != null) auth.signOut(token);
-        } catch (SupabaseException ignored) { /* signing out locally is what matters */ }
+        String token = sessions.current().map(Session::accessToken).orElse(null);
         sessions.clear();
         current = null;
+        try {
+            if (token != null) auth.signOut(token);
+        } catch (SupabaseException ignored) { /* signing out locally is what matters */ }
     }
 
     private static String signInMessage(SupabaseException e) {

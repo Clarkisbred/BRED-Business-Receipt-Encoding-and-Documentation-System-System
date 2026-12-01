@@ -1,7 +1,7 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Dashboard } from './components/Dashboard';
 import { Login } from './components/Login';
-import { Sidebar, SIDEBAR_WIDTH_PX } from './components/Sidebar';
+import { Sidebar, SIDEBAR_WIDTH_PX, visibleNavigation } from './components/Sidebar';
 import { ModuleWorkspace } from './components/ModuleWorkspace';
 import { MessagesWorkspace } from './components/MessagesWorkspace';
 import { DuckyWorkspace } from './components/DuckyWorkspace';
@@ -9,6 +9,18 @@ import { ConstructionWorkspace } from './components/ConstructionWorkspace';
 import { ProfileAvatar } from './components/IdentityAvatar';
 import { useAuth } from './auth/AuthProvider';
 import type { ModuleKey } from './types';
+import { desktopRequest } from './api/desktop';
+import { toast } from 'sonner';
+
+const moduleKeys = new Set<string>([
+  'DASHBOARD', 'MESSAGES', 'DUCKY', 'RECEIPTS', 'PROJECTS', 'LIVE_MAP', 'CONSTRUCTION',
+  'BILLING_FINANCE', 'ROYALTIES', 'SUPPLIERS', 'REPORTS', 'USERS', 'ACTIVITY_LOG',
+  'COMPANIES', 'HISTORY', 'SETTINGS',
+]);
+
+function isModuleKey(value: string): value is ModuleKey {
+  return moduleKeys.has(value);
+}
 
 function LoadingScreen() {
   return (
@@ -49,6 +61,33 @@ export function App() {
   const { status, profile, signOut } = useAuth();
   const [activeModule, setActiveModule] = useState<ModuleKey>('DASHBOARD');
 
+  useEffect(() => {
+    if (!profile) return;
+    let active = true;
+    const accessibleModules = visibleNavigation(profile.role).flatMap((group) => group.items.map((item) => item.id));
+    void desktopRequest<{ activeModule: string }>('/api/v1/workspace').then(
+      ({ activeModule: savedModule }) => {
+        if (active && isModuleKey(savedModule) && accessibleModules.includes(savedModule)) {
+          setActiveModule(savedModule);
+        }
+      },
+      (error: unknown) => {
+        if (active) toast.error(error instanceof Error ? error.message : 'The previous workspace could not be restored.');
+      },
+    );
+    return () => { active = false; };
+  }, [profile]);
+
+  function navigateTo(module: ModuleKey) {
+    setActiveModule(module);
+    void desktopRequest<void>('/api/v1/workspace', {
+      method: 'PUT',
+      body: { activeModule: module },
+    }).catch((error: unknown) => {
+      toast.error(error instanceof Error ? error.message : 'Your selected workspace could not be saved.');
+    });
+  }
+
   if (status === 'initializing') return <LoadingScreen />;
   if (!profile) return <Login />;
 
@@ -79,7 +118,7 @@ export function App() {
         email={profile.email}
         companyName={profile.companyName}
         activeModule={activeModule}
-        onNavigate={setActiveModule}
+        onNavigate={navigateTo}
       />
       <div className="workspace">
         <header className="workspace-header">

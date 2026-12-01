@@ -4,6 +4,8 @@ import com.bred.rms.config.AppContext;
 import com.bred.rms.models.Project;
 import com.bred.rms.models.Receipt;
 import com.bred.rms.models.User;
+import com.bred.rms.models.Company;
+import com.bred.rms.models.Role;
 import com.bred.rms.security.Module;
 import com.bred.rms.services.AuthException;
 import com.bred.rms.ui.theme.ThemeManager;
@@ -32,11 +34,14 @@ import java.util.Base64;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.logging.Level;
 import java.util.logging.Logger;
+import java.util.prefs.BackingStoreException;
+import java.util.prefs.Preferences;
 
 /** Authenticated loopback API for a trusted embedded desktop renderer. */
 public final class LocalApiServer implements AutoCloseable {
@@ -170,6 +175,10 @@ public final class LocalApiServer implements AutoCloseable {
     private static final int MAX_STATIC_RESOURCE_BYTES = 10 * 1024 * 1024;
     private static final int TOKEN_BYTES = 32;
     private static final SecureRandom RANDOM = new SecureRandom();
+    private static final Set<String> WORKSPACE_MODULES = Set.of(
+            "DASHBOARD", "MESSAGES", "DUCKY", "RECEIPTS", "PROJECTS", "LIVE_MAP",
+            "CONSTRUCTION", "BILLING_FINANCE", "ROYALTIES", "SUPPLIERS", "REPORTS",
+            "USERS", "ACTIVITY_LOG", "COMPANIES", "HISTORY", "SETTINGS");
     private static final ObjectMapper JSON = new ObjectMapper().findAndRegisterModules()
             .disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS);
 
@@ -259,6 +268,12 @@ public final class LocalApiServer implements AutoCloseable {
             String method = exchange.getRequestMethod();
             if ("/api/v1/session".equals(path)) {
                 handleSession(exchange, method);
+            } else if ("/api/v1/registration/companies".equals(path)) {
+                handleRegistrationCompanies(exchange, method);
+            } else if ("/api/v1/registration".equals(path)) {
+                handleRegistration(exchange, method);
+            } else if ("/api/v1/workspace".equals(path)) {
+                handleWorkspace(exchange, method);
             } else if ("/api/v1/dashboard".equals(path)) {
                 if (!"GET".equals(method)) {
                     methodNotAllowed(exchange, "GET");
@@ -266,11 +281,7 @@ public final class LocalApiServer implements AutoCloseable {
                     handleDashboard(exchange);
                 }
             } else if ("/api/v1/theme".equals(path)) {
-                if (!"GET".equals(method)) {
-                    methodNotAllowed(exchange, "GET");
-                } else {
-                    sendJson(exchange, 200, backend.theme());
-                }
+                handleTheme(exchange, method);
             } else if (path.startsWith("/api/v1/map/tiles/")) {
                 handleMapTile(exchange, method, path);
             } else if ("/api/v1/map/search".equals(path)) {
@@ -434,10 +445,18 @@ public final class LocalApiServer implements AutoCloseable {
         }
     }
 
-    private void currentSession(HttpExchange exchange) throws IOException {
+    private void currentSession(HttpExchange exchange) throws IOException, RequestException {
         User user;
         synchronized (sessionLock) {
             user = backend.current();
+            if (user == null) {
+                try {
+                    user = backend.restoreSession();
+                } catch (AuthException error) {
+                    sendError(exchange, 503, "session_restore_failed", error.getMessage());
+                    return;
+                }
+            }
         }
         if (user == null) {
             sendError(exchange, 401, "signed_out", "Sign in to continue.");
@@ -451,6 +470,104 @@ public final class LocalApiServer implements AutoCloseable {
             backend.logout();
         }
         exchange.sendResponseHeaders(204, -1);
+    }
+
+    private void handleRegistrationCompanies(HttpExchange exchange, String method) throws IOException {
+        if (!"GET".equals(method)) {
+            methodNotAllowed(exchange, "GET");
+            return;
+        }
+        sendJson(exchange, 200, backend.availableCompanies());
+    }
+
+    private void handleRegistration(HttpExchange exchange, String method) throws IOException, RequestException {
+        if (!"POST".equals(method)) {
+            methodNotAllowed(exchange, "POST");
+            return;
+        }
+        JsonNode request = readJson(exchange);
+        if (!request.path("fullName").isTextual() || !request.path("email").isTextual()
+                || !request.path("role").isTextual() || !request.path("password").isTextual()) {
+            sendError(exchange, 400, "invalid_request", "Complete the required account fields.");
+            return;
+        }
+        Role role;
+        try {
+            role = Role.valueOf(request.path("role").asText().toUpperCase(Locale.ROOT));
+        } catch (IllegalArgumentException invalidRole) {
+            sendError(exchange, 400, "invalid_request", "Choose a valid account type.");
+            return;
+        }
+        UUID companyId = null;
+        if (request.hasNonNull("companyId")) {
+            try {
+                companyId = UUID.fromString(request.path("companyId").asText());
+            } catch (IllegalArgumentException invalidCompany) {
+                sendError(exchange, 400, "invalid_request", "Choose a valid company.");
+                return;
+            }
+        }
+        String companyName = request.path("companyName").asText(null);
+        char[] password = request.path("password").asText().toCharArray();
+        try {
+            synchronized (sessionLock) {
+                backend.registerAccount(request.path("fullName").asText(), request.path("email").asText(),
+                        role, companyId, companyName, password);
+            }
+            exchange.sendResponseHeaders(204, -1);
+        } catch (AuthException invalidRegistration) {
+            sendError(exchange, 400, "registration_failed", invalidRegistration.getMessage());
+        } finally {
+            Arrays.fill(password, '\0');
+        }
+    }
+
+    private void handleWorkspace(HttpExchange exchange, String method) throws IOException, RequestException {
+        synchronized (sessionLock) {
+            User user = backend.current();
+            if (user == null) {
+                sendError(exchange, 401, "signed_out", "Sign in to continue.");
+                return;
+            }
+            Preferences preferences = Preferences.userNodeForPackage(LocalApiServer.class)
+                    .node(user.id().toString());
+            if ("GET".equals(method)) {
+                String module = preferences.get("activeModule", "DASHBOARD");
+                sendJson(exchange, 200, Map.of("activeModule",
+                        WORKSPACE_MODULES.contains(module) ? module : "DASHBOARD"));
+                return;
+            }
+            if (!"PUT".equals(method)) {
+                methodNotAllowed(exchange, "GET, PUT");
+                return;
+            }
+            JsonNode request = readJson(exchange);
+            String module = request.path("activeModule").asText("");
+            if (!WORKSPACE_MODULES.contains(module)) {
+                sendError(exchange, 400, "invalid_workspace", "Choose a valid BRED workspace.");
+                return;
+            }
+            preferences.put("activeModule", module);
+            try {
+                preferences.flush();
+            } catch (BackingStoreException error) {
+                LOGGER.log(Level.WARNING, "The selected BRED workspace could not be saved.", error);
+                sendError(exchange, 500, "workspace_save_failed", "BRED could not save your selected workspace.");
+                return;
+            }
+            exchange.sendResponseHeaders(204, -1);
+        }
+    }
+
+    private void handleTheme(HttpExchange exchange, String method) throws IOException {
+        if ("GET".equals(method)) {
+            sendJson(exchange, 200, backend.theme());
+        } else if ("POST".equals(method)) {
+            ThemeManager.toggle();
+            exchange.sendResponseHeaders(204, -1);
+        } else {
+            methodNotAllowed(exchange, "GET, POST");
+        }
     }
 
     private void handleDashboard(HttpExchange exchange) throws IOException {
@@ -732,8 +849,21 @@ public final class LocalApiServer implements AutoCloseable {
             return context.currentUser.get();
         }
 
+        @Override public User restoreSession() throws AuthException {
+            return context.auth.restoreSession();
+        }
+
         @Override public void logout() {
             context.auth.logout();
+        }
+
+        @Override public List<Company> availableCompanies() {
+            return context.userRepository.availableCompanies();
+        }
+
+        @Override public void registerAccount(String fullName, String email, Role role, UUID companyId,
+                                              String companyName, char[] password) throws AuthException {
+            context.auth.registerAccount(fullName, email, role, companyId, companyName, password);
         }
 
         @Override public DashboardData dashboard() {
