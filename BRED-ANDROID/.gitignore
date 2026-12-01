@@ -1,0 +1,20 @@
+@"
+node_modules/
+.expo/
+dist/
+dist-android/
+web-build/
+
+.env
+.env.*
+!.env.example
+
+android/.gradle/
+android/build/
+android/app/build/
+android/.cxx/
+android/local.properties
+
+*.log
+"@ | Set-Content -Path "BRED-ANDROID/.gitignore"
+android/app/debug.keystore
