@@ -7,6 +7,7 @@ import com.bred.rms.models.User;
 import com.bred.rms.security.Module;
 import com.bred.rms.services.AuthException;
 import com.bred.rms.ui.theme.ThemeManager;
+import com.bred.rms.ui.map.OpenStreetMapTileLoader;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
@@ -144,6 +145,10 @@ public final class LocalApiServer implements AutoCloseable {
         }
     }
     public record MapSearchResult(String displayName, String latitude, String longitude, String type) { }
+    @FunctionalInterface
+    interface MapTileProvider {
+        byte[] load(int zoom, int x, int y) throws IOException, InterruptedException;
+    }
     public record ThemeData(String appearance, boolean dark, String accent, String accentDark, String accentSoft,
                             String background, String sidebar, String header, String surface, String surfaceMuted,
                             String text, String muted, String border, String success, String warning, String danger,
@@ -171,6 +176,7 @@ public final class LocalApiServer implements AutoCloseable {
     private final HttpServer server;
     private final ExecutorService executor;
     private final LocalApiBackend backend;
+    private final MapTileProvider mapTileProvider;
     private final Object sessionLock = new Object();
     private final byte[] tokenBytes;
     private final String origin;
@@ -179,7 +185,12 @@ public final class LocalApiServer implements AutoCloseable {
     private volatile boolean closed;
 
     private LocalApiServer(LocalApiBackend backend) throws IOException {
+        this(backend, OpenStreetMapTileLoader::loadPng);
+    }
+
+    private LocalApiServer(LocalApiBackend backend, MapTileProvider mapTileProvider) throws IOException {
         this.backend = backend;
+        this.mapTileProvider = mapTileProvider;
         InetAddress loopback = InetAddress.getByName("127.0.0.1");
         server = HttpServer.create(new InetSocketAddress(loopback, 0), 16);
         expectedHost = "127.0.0.1:" + server.getAddress().getPort();
@@ -208,6 +219,11 @@ public final class LocalApiServer implements AutoCloseable {
     /** Starts an API instance for same-package tests. */
     static LocalApiServer startForTesting(LocalApiBackend backend) throws IOException {
         return new LocalApiServer(backend);
+    }
+
+    static LocalApiServer startForTesting(LocalApiBackend backend, MapTileProvider mapTileProvider)
+            throws IOException {
+        return new LocalApiServer(backend, mapTileProvider);
     }
 
     /**
@@ -255,6 +271,8 @@ public final class LocalApiServer implements AutoCloseable {
                 } else {
                     sendJson(exchange, 200, backend.theme());
                 }
+            } else if (path.startsWith("/api/v1/map/tiles/")) {
+                handleMapTile(exchange, method, path);
             } else if ("/api/v1/map/search".equals(path)) {
                 handleMapSearch(exchange, method);
             } else if (path.startsWith("/api/v1/modules/")) {
@@ -503,6 +521,7 @@ public final class LocalApiServer implements AutoCloseable {
             methodNotAllowed(exchange, "GET");
             return;
         }
+
         User user;
         synchronized (sessionLock) {
             user = backend.current();
@@ -525,6 +544,54 @@ public final class LocalApiServer implements AutoCloseable {
             throw new RequestException(400, "invalid_request", invalid.getMessage());
         } catch (SecurityException denied) {
             sendError(exchange, 403, "forbidden", denied.getMessage());
+        }
+    }
+
+    private void handleMapTile(HttpExchange exchange, String method, String path) throws IOException {
+        if (!"GET".equals(method)) {
+            methodNotAllowed(exchange, "GET");
+            return;
+        }
+        User user;
+        synchronized (sessionLock) {
+            user = backend.current();
+        }
+        if (user == null) {
+            sendError(exchange, 401, "signed_out", "Sign in to continue.");
+            return;
+        }
+        if (!Module.LIVE_MAP.allows(user.role())) {
+            sendError(exchange, 403, "forbidden", "Your BRED role cannot open the project map.");
+            return;
+        }
+
+        String[] parts = path.substring("/api/v1/map/tiles/".length()).split("/", -1);
+        if (parts.length != 3 || !parts[2].endsWith(".png")) {
+            sendError(exchange, 400, "invalid_request", "The requested map tile is invalid.");
+            return;
+        }
+        try {
+            int zoom = Integer.parseInt(parts[0]);
+            int x = Integer.parseInt(parts[1]);
+            int y = Integer.parseInt(parts[2].substring(0, parts[2].length() - 4));
+            int tileCount = zoom >= 0 && zoom <= 19 ? 1 << zoom : 0;
+            if (zoom < 2 || zoom > 19 || x < 0 || x >= tileCount || y < 0 || y >= tileCount) {
+                sendError(exchange, 400, "invalid_request", "The requested map tile is outside the valid range.");
+                return;
+            }
+            byte[] png = mapTileProvider.load(zoom, x, y);
+            exchange.getResponseHeaders().set("Content-Type", "image/png");
+            exchange.getResponseHeaders().set("Cache-Control", "private, no-store");
+            exchange.sendResponseHeaders(200, png.length);
+            exchange.getResponseBody().write(png);
+        } catch (NumberFormatException malformed) {
+            sendError(exchange, 400, "invalid_request", "The requested map tile is invalid.");
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            sendError(exchange, 503, "map_tile_unavailable", "Map tiles are temporarily unavailable.");
+        } catch (IOException unavailable) {
+            LOGGER.log(Level.FINE, "The project map tile request failed.", unavailable);
+            sendError(exchange, 502, "map_tile_unavailable", "Map tiles are unavailable. Try again later.");
         }
     }
 

@@ -1,4 +1,4 @@
-import { desktopRequest } from './desktop';
+import { desktopRequest, desktopRequestDataUrl } from './desktop';
 import type { ModuleKey } from '../types';
 
 export interface ModuleOption {
@@ -91,6 +91,15 @@ export async function loadConstructionPage(table: string): Promise<ModulePageDat
 
 export async function searchMapLocations(query: string): Promise<MapSearchResult[]> {
   return desktopRequest<MapSearchResult[]>(`/api/v1/map/search?q=${encodeURIComponent(query)}`);
+}
+
+export async function loadMapTile(
+  zoom: number,
+  x: number,
+  y: number,
+  signal?: AbortSignal,
+): Promise<string> {
+  return desktopRequestDataUrl(`/api/v1/map/tiles/${zoom}/${x}/${y}.png`, signal);
 }
 
 export async function saveModuleRecord(

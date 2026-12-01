@@ -50,6 +50,8 @@ final class ReactWorkspaceService {
     private static final int MAX_DUCKY_HISTORY_TURNS = 20;
     private static final int MAX_DUCKY_HISTORY_CHARS = 12_000;
     private static final int MAX_DUCKY_PROMPT_CHARS = 4_000;
+    private static final List<String> MAP_MARKER_STATUSES =
+            List.of("Active", "Delayed", "At Risk", "Stopped", "Completed", "Archived");
     private final AppContext context;
     private final GroqDuckyService ducky;
     private final NominatimGeocoder geocoder = new NominatimGeocoder();
@@ -451,16 +453,18 @@ final class ReactWorkspaceService {
         }).toList();
         List<LocalApiServer.ModuleOption> projectOptions = context.projects.findAll().stream()
                 .map(project -> option(project.name(), project.id().toString())).toList();
+        List<LocalApiServer.ModuleOption> markerStatuses = MAP_MARKER_STATUSES.stream()
+                .map(status -> option(status, status)).toList();
         return page(Module.LIVE_MAP, "Live Project Map", "Review verified project markers and record a mapped location.",
                 List.of(metric("Verified locations", rows.size())),
                 List.of(column("markerName", "Location"), column("project", "Project"),
                         column("status", "Status"), column("latitude", "Latitude", true),
                         column("longitude", "Longitude", true), column("markerType", "Type")),
                 List.of(field("markerName", "Location name", "text", true),
-                        field("projectId", "Project", "select", false, projectOptions),
+                        field("projectId", "Project", "select", true, projectOptions),
                         field("latitude", "Latitude", "number", true),
                         field("longitude", "Longitude", "number", true),
-                        field("status", "Status", "text", false)),
+                        field("status", "Status", "select", true, markerStatuses, "Active")),
                 rows, context.supabaseRest != null, false, false, "Add location", "Save location", "save");
     }
 
@@ -1586,8 +1590,11 @@ final class ReactWorkspaceService {
             throw new IllegalArgumentException("Enter valid latitude and longitude coordinates.");
         }
         String projectValue = text(values, "projectId");
+        if (projectValue.isBlank()) {
+            throw new IllegalArgumentException("Choose a project for this map location.");
+        }
         UUID projectId = optionalUuid(projectValue);
-        if (projectId != null && context.projects.findAll().stream()
+        if (context.projects.findAll().stream()
                 .noneMatch(project -> projectId.equals(project.id()))) {
             throw new IllegalArgumentException("Choose a project available to your account.");
         }
@@ -1596,7 +1603,11 @@ final class ReactWorkspaceService {
         row.put("project_id", projectId == null ? null : projectId.toString());
         row.put("latitude", latitude);
         row.put("longitude", longitude);
-        row.put("status", text(values, "status").isBlank() ? "Verified" : text(values, "status"));
+        String status = text(values, "status").isBlank() ? "Active" : text(values, "status");
+        if (!MAP_MARKER_STATUSES.contains(status)) {
+            throw new IllegalArgumentException("Choose a valid map location status.");
+        }
+        row.put("status", status);
         row.put("marker_type", "Site");
         context.constructionData.saveRow("project_map_markers", optionalUuid(id), row);
         return liveMap();

@@ -102,20 +102,55 @@ export async function desktopRequest<T>(
   }
 
   if (!response.ok) {
-    let message = 'BRED could not complete this request.';
-    let code = 'request_failed';
-    try {
-      const error = await response.json() as { code?: unknown; message?: unknown };
-      if (typeof error.message === 'string') message = error.message;
-      if (typeof error.code === 'string') code = error.code;
-    } catch {
-      // Keep a useful error when the local service returns a non-JSON response.
-    }
-    throw new DesktopApiError(message, response.status, code);
+    throw await responseError(response);
   }
 
   if (response.status === 204) return undefined as T;
   return await response.json() as T;
+}
+
+export async function desktopRequestDataUrl(path: string, signal?: AbortSignal): Promise<string> {
+  const bootstrap = await readBootstrap();
+  let response: Response;
+  try {
+    response = await fetch(new URL(path, bootstrap.origin), {
+      method: 'GET',
+      headers: {
+        Authorization: `Bearer ${bootstrap.token}`,
+        Accept: 'image/png',
+      },
+      mode: 'cors',
+      credentials: 'omit',
+      cache: 'no-store',
+      referrerPolicy: 'no-referrer',
+      signal: signal ?? null,
+    });
+  } catch {
+    throw new DesktopApiError(
+      'BRED could not reach its local service. Close and reopen the desktop app.',
+      0,
+      'connection_failed',
+    );
+  }
+  if (!response.ok) throw await responseError(response);
+  if (!response.headers.get('Content-Type')?.startsWith('image/png')) {
+    throw new DesktopApiError('BRED received an invalid map tile.', response.status, 'invalid_map_tile');
+  }
+
+  const blob = await response.blob();
+  return await new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') resolve(reader.result);
+      else reject(new DesktopApiError('BRED could not read the map tile.', response.status, 'invalid_map_tile'));
+    };
+    reader.onerror = () => reject(new DesktopApiError(
+      'BRED could not read the map tile.',
+      response.status,
+      'invalid_map_tile',
+    ));
+    reader.readAsDataURL(blob);
+  });
 }
 
 async function readBootstrap(): Promise<DesktopBootstrap> {
@@ -157,4 +192,17 @@ async function readBootstrap(): Promise<DesktopBootstrap> {
   }
 
   return { origin, token };
+}
+
+async function responseError(response: Response): Promise<DesktopApiError> {
+  let message = 'BRED could not complete this request.';
+  let code = 'request_failed';
+  try {
+    const error = await response.json() as { code?: unknown; message?: unknown };
+    if (typeof error.message === 'string') message = error.message;
+    if (typeof error.code === 'string') code = error.code;
+  } catch {
+    // Keep a useful error when the local service returns a non-JSON response.
+  }
+  return new DesktopApiError(message, response.status, code);
 }

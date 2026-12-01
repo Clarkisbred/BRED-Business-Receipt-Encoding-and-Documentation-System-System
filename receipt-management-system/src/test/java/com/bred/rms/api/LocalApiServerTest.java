@@ -17,6 +17,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -179,6 +180,40 @@ class LocalApiServerTest {
                     "/api/v1/map/search").GET().build());
             assertEquals(400, missingQuery.statusCode());
             assertEquals(1, backend.mapSearchCalls);
+        }
+    }
+
+    @Test
+    void servesMapTilesThroughTheAuthenticatedTileProvider() throws Exception {
+        FakeBackend backend = new FakeBackend();
+        backend.current = backend.user;
+        AtomicInteger tileCalls = new AtomicInteger();
+        byte[] png = new byte[]{(byte) 137, 80, 78, 71};
+        try (LocalApiServer api = LocalApiServer.startForTesting(backend, (zoom, x, y) -> {
+            assertEquals(3, zoom);
+            assertEquals(2, x);
+            assertEquals(4, y);
+            tileCalls.incrementAndGet();
+            return png;
+        })) {
+            LocalApiServer.RendererBootstrap bootstrap = api.rendererBootstrap();
+            URI origin = URI.create(bootstrap.origin());
+            HttpResponse<byte[]> tile = HTTP.send(apiRequest(origin, bootstrap.token(),
+                    "/api/v1/map/tiles/3/2/4.png").GET().build(), HttpResponse.BodyHandlers.ofByteArray());
+
+            assertEquals(200, tile.statusCode());
+            assertEquals("image/png", tile.headers().firstValue("Content-Type").orElse(""));
+            assertEquals("private, no-store", tile.headers().firstValue("Cache-Control").orElse(""));
+            assertEquals(png.length, tile.body().length);
+            assertEquals(1, tileCalls.get());
+
+            HttpResponse<String> outOfRange = send(apiRequest(origin, bootstrap.token(),
+                    "/api/v1/map/tiles/3/8/4.png").GET().build());
+            assertEquals(400, outOfRange.statusCode());
+            HttpResponse<String> unauthorized = send(apiRequest(origin, "wrong-token",
+                    "/api/v1/map/tiles/3/2/4.png").GET().build());
+            assertEquals(401, unauthorized.statusCode());
+            assertEquals(1, tileCalls.get());
         }
     }
 

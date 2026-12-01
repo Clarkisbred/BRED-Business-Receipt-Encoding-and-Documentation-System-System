@@ -6,6 +6,7 @@ import javax.imageio.ImageIO;
 import javax.swing.SwingUtilities;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -28,8 +29,12 @@ import java.util.Collections;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 import java.util.logging.Level;
@@ -38,7 +43,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /** Loads only tiles needed by the current map viewport and honors HTTP cache validators. */
-final class OpenStreetMapTileLoader {
+public final class OpenStreetMapTileLoader {
     record Result(WebMercator.Tile tile, BufferedImage image, String error) { }
     private record CachedTile(byte[] bytes, String etag, String lastModified, Instant expiresAt) { }
 
@@ -76,6 +81,35 @@ final class OpenStreetMapTileLoader {
 
     static OpenStreetMapTileLoader shared() {
         return SHARED;
+    }
+
+    public static byte[] loadPng(int zoom, int x, int y) throws IOException, InterruptedException {
+        if (zoom < 2 || zoom > 19) throw new IOException("The requested map zoom is not supported.");
+        int tileCount = 1 << zoom;
+        if (x < 0 || x >= tileCount || y < 0 || y >= tileCount) {
+            throw new IOException("The requested map tile is outside the valid range.");
+        }
+
+        WebMercator.Tile tile = new WebMercator.Tile(zoom, x, y);
+        BufferedImage image = SHARED.cached(tile);
+        if (image == null) {
+            if (SHARED.failedRecently(tile)) throw new IOException("The map tile is temporarily unavailable.");
+            CompletableFuture<Result> result = new CompletableFuture<>();
+            SHARED.load(tile, result::complete);
+            try {
+                Result loaded = result.get(REQUEST_TIMEOUT.plusSeconds(5).toMillis(), TimeUnit.MILLISECONDS);
+                if (loaded.image() == null) throw new IOException("The map tile could not be loaded.");
+                image = loaded.image();
+            } catch (ExecutionException failed) {
+                throw new IOException("The map tile could not be loaded.", failed.getCause());
+            } catch (TimeoutException timedOut) {
+                throw new IOException("The map tile request timed out.", timedOut);
+            }
+        }
+
+        ByteArrayOutputStream output = new ByteArrayOutputStream();
+        if (!ImageIO.write(image, "png", output)) throw new IOException("The map tile could not be encoded.");
+        return output.toByteArray();
     }
 
     BufferedImage cached(WebMercator.Tile tile) {

@@ -286,6 +286,36 @@ class ReactWorkspaceServiceTest {
                 .findFirst().orElseThrow().value());
     }
 
+    @Test
+    void requiresProjectsAndUsesOnlyDatabaseSupportedMapMarkerStatuses() throws Exception {
+        User creator = new User(UUID.randomUUID(), "Creator", "creator@example.test", Role.CREATOR, true);
+        Fakes.Projects projectRepository = new Fakes.Projects();
+        projectRepository.add("North site", "N-01");
+        ProjectService projects = new ProjectService(projectRepository, null, () -> creator);
+        AppContext context = AppContext.forTesting(creator, null, null, projects, null);
+        ReactWorkspaceService service = new ReactWorkspaceService(context);
+
+        LocalApiServer.ModulePageData page = service.load(Module.LIVE_MAP);
+        assertTrue(page.fields().stream().anyMatch(field -> "projectId".equals(field.key()) && field.required()));
+        LocalApiServer.ModuleField status = page.fields().stream()
+                .filter(field -> "status".equals(field.key())).findFirst().orElseThrow();
+        assertEquals("Active", status.value());
+        assertEquals(List.of("Active", "Delayed", "At Risk", "Stopped", "Completed", "Archived"),
+                status.options().stream().map(LocalApiServer.ModuleOption::value).toList());
+
+        IllegalArgumentException missingProject = assertThrows(IllegalArgumentException.class,
+                () -> service.apply(Module.LIVE_MAP, "save", null,
+                        JSON.readTree("{\"markerName\":\"North site\",\"latitude\":\"12.8\","
+                                + "\"longitude\":\"121.7\",\"status\":\"Active\"}")));
+        assertEquals("Choose a project for this map location.", missingProject.getMessage());
+        assertThrows(IllegalArgumentException.class,
+                () -> service.apply(Module.LIVE_MAP, "save", null,
+                        JSON.readTree("{\"markerName\":\"North site\",\"projectId\":\""
+                                + projectRepository.findAll().get(0).id()
+                                + "\",\"latitude\":\"12.8\",\"longitude\":\"121.7\","
+                                + "\"status\":\"Verified\"}")));
+    }
+
     private static ReactWorkspaceService service(User currentUser, List<User> users, MemoryMessages messages) {
         AppContext context = AppContext.forTesting(currentUser, null, null, null, null,
                 new MemoryUsers(users), null, messages);

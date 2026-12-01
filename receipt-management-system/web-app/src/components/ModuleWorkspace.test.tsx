@@ -3,13 +3,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ModuleWorkspace } from './ModuleWorkspace';
 import type { ModulePageData } from '../api/modules';
 
-const { loadModulePage, saveModuleRecord, searchMapLocations } = vi.hoisted(() => ({
+const { loadModulePage, saveModuleRecord, searchMapLocations, loadMapTile } = vi.hoisted(() => ({
   loadModulePage: vi.fn(),
   saveModuleRecord: vi.fn(),
   searchMapLocations: vi.fn(),
+  loadMapTile: vi.fn(),
 }));
 
-vi.mock('../api/modules', () => ({ loadModulePage, saveModuleRecord, searchMapLocations }));
+vi.mock('../api/modules', () => ({ loadModulePage, saveModuleRecord, searchMapLocations, loadMapTile }));
 
 const projectPage: ModulePageData = {
   key: 'PROJECTS',
@@ -59,6 +60,7 @@ const mapPage: ModulePageData = {
     key: 'projectId',
     label: 'Project',
     type: 'select',
+    required: true,
     options: [{ label: 'North site', value: 'project-1' }],
   }],
   rows: [],
@@ -253,6 +255,7 @@ describe('ModuleWorkspace', () => {
   beforeEach(() => {
     loadModulePage.mockReset().mockResolvedValue(projectPage);
     searchMapLocations.mockReset().mockResolvedValue([]);
+    loadMapTile.mockReset().mockResolvedValue('data:image/png;base64,AA==');
     saveModuleRecord.mockReset().mockResolvedValue({
       ...projectPage,
       rows: [...projectPage.rows, { id: 'project-2', values: { name: 'South site', code: 'S-02' } }],
@@ -422,6 +425,10 @@ describe('ModuleWorkspace', () => {
     fireEvent.change(screen.getByRole('textbox', { name: 'Address or place' }), {
       target: { value: 'Quezon City' },
     });
+    fireEvent.change(within(screen.getByRole('region', { name: 'Find a project location' }))
+      .getByRole('combobox', { name: 'Project' }), {
+      target: { value: 'North site' },
+    });
     fireEvent.click(screen.getByRole('button', { name: 'Search places' }));
 
     expect(await screen.findByText('Quezon City, Metro Manila, Philippines')).toBeInTheDocument();
@@ -434,8 +441,8 @@ describe('ModuleWorkspace', () => {
         markerName: 'Quezon City, Metro Manila, Philippines',
         latitude: '14.6760',
         longitude: '121.0437',
-        projectId: '',
-        status: 'Verified',
+        projectId: 'project-1',
+        status: 'Active',
       },
     ));
     expect(await screen.findAllByText('Quezon City, Metro Manila, Philippines')).toHaveLength(2);
@@ -450,6 +457,61 @@ describe('ModuleWorkspace', () => {
     expect(map).toHaveAttribute('src', expect.stringContaining('layer=mapnik'));
     expect(screen.getByText('Map view is ready. Search for a place above to add the first project marker.'))
       .toBeInTheDocument();
+  });
+
+  it('lets the user choose marker coordinates directly on a map before saving', async () => {
+    loadModulePage.mockResolvedValue({
+      ...mapPage,
+      fields: [
+        { key: 'markerName', label: 'Location name', type: 'text', required: true },
+        mapPage.fields[0]!,
+        { key: 'latitude', label: 'Latitude', type: 'number', required: true },
+        { key: 'longitude', label: 'Longitude', type: 'number', required: true },
+        { key: 'status', label: 'Status', type: 'select', value: 'Active', options: [
+          { label: 'Active', value: 'Active' },
+        ] },
+      ],
+    });
+    const savedPage = {
+      ...mapPage,
+      rows: [{ id: 'marker-2', values: { markerName: 'North site', latitude: '12.8797000', longitude: '121.7740000' } }],
+    };
+    saveModuleRecord.mockResolvedValue(savedPage);
+    render(<ModuleWorkspace module="LIVE_MAP" />);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Add location' }));
+    const dialog = screen.getByRole('dialog', { name: 'Add location' });
+    fireEvent.change(within(dialog).getByRole('textbox', { name: 'Location name' }), {
+      target: { value: 'North site' },
+    });
+    fireEvent.change(within(dialog).getByRole('combobox', { name: 'Project' }), {
+      target: { value: 'North site' },
+    });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Choose on map' }));
+    const map = within(dialog).getByRole('application', { name: /Map picker/ });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Zoom in' }));
+    expect(within(dialog).getByRole('spinbutton', { name: 'Latitude' })).toHaveValue(null);
+    vi.spyOn(map, 'getBoundingClientRect').mockReturnValue({
+      x: 0, y: 0, left: 0, top: 0, right: 720, bottom: 320, width: 720, height: 320, toJSON: () => ({}),
+    });
+    fireEvent.click(map, { clientX: 360, clientY: 160 });
+    expect(within(dialog).getByRole('spinbutton', { name: 'Latitude' })).toHaveValue(12.8797);
+    expect(within(dialog).getByRole('spinbutton', { name: 'Longitude' })).toHaveValue(121.774);
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save location' }));
+
+    await waitFor(() => expect(saveModuleRecord).toHaveBeenCalledWith(
+      'LIVE_MAP',
+      'save',
+      {
+        markerName: 'North site',
+        projectId: 'project-1',
+        latitude: '12.8797000',
+        longitude: '121.7740000',
+        status: 'Active',
+      },
+      undefined,
+    ));
+    await waitFor(() => expect(loadMapTile).toHaveBeenCalledWith(6, expect.any(Number), expect.any(Number), expect.any(AbortSignal)));
   });
 
   it('does not interpret missing map coordinates as zero', async () => {

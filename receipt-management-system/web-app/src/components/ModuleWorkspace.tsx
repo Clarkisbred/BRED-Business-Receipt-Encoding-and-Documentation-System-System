@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { CreatorContactsCard } from './CreatorContactsCard';
 import { ModuleMetricChart } from './ModuleMetricChart';
+import { MapLocationPicker } from './MapLocationPicker';
 import { ModalDialog } from './ModalDialog';
 import { ReceiptEntryForm } from './ReceiptEntryForm';
 import { ModuleSelect } from './ModuleSelect';
@@ -132,6 +133,7 @@ export function ModuleWorkspace({ module }: { module: ModuleKey }) {
   const [searchedMapQuery, setSearchedMapQuery] = useState('');
   const [mapResults, setMapResults] = useState<MapSearchResult[]>([]);
   const [mapSearching, setMapSearching] = useState(false);
+  const [mapPickerOpen, setMapPickerOpen] = useState(false);
   const [selectedProjectId, setSelectedProjectId] = useState('');
   const [receiptFrom, setReceiptFrom] = useState('');
   const [receiptTo, setReceiptTo] = useState('');
@@ -200,6 +202,7 @@ export function ModuleWorkspace({ module }: { module: ModuleKey }) {
     setReceiptType('');
     setSelectedReceiptId(null);
     setSelectedMapMarkerId(null);
+    setMapPickerOpen(false);
     setConstructionArea('All areas');
     setReportGroup('All reports');
     setAccountStatus('All accounts');
@@ -450,6 +453,10 @@ export function ModuleWorkspace({ module }: { module: ModuleKey }) {
   }
 
   async function saveMapResult(result: MapSearchResult) {
+    if (!selectedProjectId) {
+      setError('Choose a project before adding this map location.');
+      return;
+    }
     setSaving(true);
     setError(null);
     try {
@@ -458,7 +465,7 @@ export function ModuleWorkspace({ module }: { module: ModuleKey }) {
         latitude: result.latitude,
         longitude: result.longitude,
         projectId: selectedProjectId,
-        status: 'Verified',
+        status: 'Active',
       });
       setData(updated);
       setSelectedMapMarkerId(updated.rows.find((row) => (
@@ -988,15 +995,21 @@ export function ModuleWorkspace({ module }: { module: ModuleKey }) {
                 required
               />
             </label>
-            <label className="module-field">
-              <span>Project</span>
-              <ModuleSelect value={selectedProjectId} onChange={(event) => setSelectedProjectId(event.target.value)}>
-                <option value="">Unassigned</option>
+            <div className="module-field">
+              <span><label htmlFor="map-project-select">Project</label><strong aria-hidden="true"> *</strong></span>
+              <ModuleSelect
+                id="map-project-select"
+                value={selectedProjectId}
+                onChange={(event) => setSelectedProjectId(event.target.value)}
+                required
+              >
+                <option value="">Select…</option>
                 {(data.fields.find((field) => field.key === 'projectId')?.options ?? []).map((option) => (
                   <option value={option.value} key={option.value}>{option.label}</option>
                 ))}
               </ModuleSelect>
-            </label>
+              <small className="map-search-project-hint">A project is required for each saved location.</small>
+            </div>
             <button className="button button-primary" type="submit" disabled={mapSearching || saving}>
               <Search aria-hidden="true" size={16} /> {mapSearching ? 'Searching…' : 'Search places'}
             </button>
@@ -1013,7 +1026,7 @@ export function ModuleWorkspace({ module }: { module: ModuleKey }) {
                     className="button button-secondary"
                     type="button"
                     onClick={() => void saveMapResult(result)}
-                    disabled={saving}
+                    disabled={saving || !selectedProjectId}
                   >
                     Add marker
                   </button>
@@ -1184,6 +1197,35 @@ export function ModuleWorkspace({ module }: { module: ModuleKey }) {
                   {renderField(field)}
                 </label>
               ))}
+              {module === 'LIVE_MAP' && (
+                <>
+                  <div className="map-location-picker-toggle">
+                    <button
+                      className="button button-secondary"
+                      type="button"
+                      aria-expanded={mapPickerOpen}
+                      onClick={() => setMapPickerOpen((open) => !open)}
+                    >
+                      <MapPin aria-hidden="true" size={16} />
+                      {mapPickerOpen ? 'Hide map' : 'Choose on map'}
+                    </button>
+                    <span>Click the map to set the location coordinates.</span>
+                  </div>
+                  {mapPickerOpen && (
+                    <div className="module-field-wide">
+                      <MapLocationPicker
+                        latitude={inputValue(formValues.latitude)}
+                        longitude={inputValue(formValues.longitude)}
+                        onSelect={(latitude, longitude) => setFormValues((previous) => ({
+                          ...previous,
+                          latitude,
+                          longitude,
+                        }))}
+                      />
+                    </div>
+                  )}
+                </>
+              )}
               {error && <div className="form-message" role="alert">{error}</div>}
               <div className="module-form-actions">
                 <button className="button button-secondary" type="button" disabled={saving} onClick={() => { setEditingId(null); setFormValues({}); }}>

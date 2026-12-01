@@ -711,6 +711,129 @@ tbody td:nth-child(3) {
   margin: 12px 0 0;
 }
 
+.map-search-project-hint {
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 400;
+}
+
+.map-location-picker-toggle {
+  display: flex;
+  grid-column: 1 / -1;
+  align-items: center;
+  gap: 10px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.map-location-picker {
+  display: grid;
+  gap: 8px;
+}
+
+.map-location-picker-canvas {
+  position: relative;
+  min-height: 260px;
+  height: clamp(260px, 42vh, 390px);
+  overflow: hidden;
+  background: #e8edf1;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  cursor: crosshair;
+  overscroll-behavior: contain;
+  touch-action: none;
+  user-select: none;
+}
+
+.map-location-picker-canvas:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.map-location-picker-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  will-change: transform;
+}
+
+.map-location-picker-tile {
+  position: absolute;
+  width: 256px;
+  height: 256px;
+  max-width: none;
+  pointer-events: none;
+}
+
+.map-location-picker-marker {
+  position: absolute;
+  z-index: 1;
+  color: var(--danger);
+  fill: var(--surface);
+  filter: drop-shadow(0 1px 2px rgb(0 0 0 / 45%));
+  pointer-events: none;
+  transform: translate(-50%, -100%);
+}
+
+.map-location-picker-zoom {
+  position: absolute;
+  z-index: 2;
+  top: 10px;
+  left: 10px;
+  display: grid;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  box-shadow: 0 1px 4px rgb(0 0 0 / 18%);
+}
+
+.map-location-picker-zoom button {
+  display: grid;
+  width: 36px;
+  height: 36px;
+  place-items: center;
+  color: var(--text);
+  background: var(--surface);
+  border: 0;
+  cursor: pointer;
+}
+
+.map-location-picker-zoom button + button {
+  border-top: 1px solid var(--line);
+}
+
+.map-location-picker-attribution {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  padding: 3px 6px;
+  color: #1d2730;
+  background: rgb(255 255 255 / 88%);
+  font-size: 10px;
+}
+
+.map-location-picker-error {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  max-width: min(320px, calc(100% - 32px));
+  padding: 10px 12px;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  font-size: 12px;
+  text-align: center;
+  transform: translate(-50%, -50%);
+}
+
+.map-location-picker-coordinates {
+  margin: 0;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 400;
+}
+
 .module-metric-card {
   min-height: 110px;
   padding: 14px;
