@@ -4,5 +4,8 @@
     "deno.enablePaths": [
         "receipt-management-system/supabase/functions"
     ],
-    "chat.permissions.default": "autoApprove"
+    "chat.permissions.default": "autoApprove",  
+    "chat.mcp.serverSampling": {
+
+    }
 }
