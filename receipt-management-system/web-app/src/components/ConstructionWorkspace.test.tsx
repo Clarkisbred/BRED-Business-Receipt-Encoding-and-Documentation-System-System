@@ -96,8 +96,11 @@ describe('ConstructionWorkspace', () => {
     render(<ConstructionWorkspace />);
 
     expect(await screen.findByText('No contracts records yet')).toBeInTheDocument();
-    expect(screen.getByRole('img', { name: /Gross billings By project: Bridge Alpha/ })).toBeInTheDocument();
-    expect(screen.getByRole('img', { name: 'Collected: no breakdown data' })).toBeInTheDocument();
+    const grossBillingsChart = screen.getByRole('img', { name: /Gross billings By project: Bridge Alpha/ });
+    expect(grossBillingsChart).toBeInTheDocument();
+    expect(within(grossBillingsChart).getByText('Bridge Alpha')).toBeInTheDocument();
+    expect(screen.queryByText('No breakdown data')).not.toBeInTheDocument();
+    expect(screen.getAllByText('By project')).toHaveLength(2);
     expect(screen.queryByRole('button', { name: 'Billing and Finance' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Projects and Planning/ })).toBeInTheDocument();
   });

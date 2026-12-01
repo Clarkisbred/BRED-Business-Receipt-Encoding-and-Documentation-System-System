@@ -19,6 +19,7 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { ConstructionBillingWorkspace } from './ConstructionBillingWorkspace';
+import { ModuleMetricChart } from './ModuleMetricChart';
 import { ModalDialog } from './ModalDialog';
 import { RoyaltiesWorkspace } from './RoyaltiesWorkspace';
 import {
@@ -342,57 +343,28 @@ export function ConstructionWorkspace({ view = 'construction' }: { view?: Constr
       )}
       {notice && <p className="construction-notice-success" role="status">{notice}</p>}
 
-      <div className="module-metric-grid construction-metrics">
+      <div className="module-metrics">
         {(page?.metrics ?? []).map((metric) => {
           const points = metric.chart ?? [];
-          const largestValue = Math.max(0, ...points.map((point) => Math.abs(point.value)));
           return (
-            <article className="panel module-metric-card construction-metric-card" key={metric.label}>
-              <span>{metric.label}</span>
-              <strong>{formatFinancialMetric(metric.label, metric.value)}</strong>
-              {points.length ? (
-                <div
-                  className="construction-metric-chart"
-                  role="img"
-                  aria-label={`${metric.label} ${metric.note ?? 'breakdown'}: ${points
+            <article className="stat-card module-metric-card" key={metric.label}>
+              <span className="stat-label">{metric.label}</span>
+              <strong className="stat-value">{formatFinancialMetric(metric.label, metric.value)}</strong>
+              {metric.note && <span className="stat-note">{metric.note}</span>}
+              {points.length > 0 && (
+                <ModuleMetricChart
+                  ariaLabel={`${metric.label} ${metric.note ?? 'breakdown'}: ${points
                     .map((point) => `${point.label}, ${formatMetricPoint(metric.label, point.value)}`)
                     .join('; ')}`}
-                >
-                  {points.map((point, index) => {
-                    const height = largestValue === 0
-                      ? 0
-                      : Math.max(8, Math.abs(point.value) / largestValue * 100);
-                    return (
-                      <span
-                        className="construction-metric-bar"
-                        key={point.label}
-                        title={`${point.label}: ${formatMetricPoint(metric.label, point.value)}`}
-                        aria-hidden="true"
-                        style={{
-                          height: `${height}%`,
-                          backgroundColor: point.value < 0
-                            ? 'var(--danger)'
-                            : `var(--chart-${(index % 5) + 1})`,
-                        }}
-                      />
-                    );
-                  })}
-                </div>
-              ) : (
-                <div
-                  className="construction-metric-chart-empty"
-                  role="img"
-                  aria-label={`${metric.label}: no breakdown data`}
-                >
-                  No breakdown data
-                </div>
+                  points={points}
+                  formatValue={(value) => formatMetricPoint(metric.label, value)}
+                />
               )}
-              {metric.note && <small className="construction-metric-note">{metric.note}</small>}
             </article>
           );
         })}
         {loading && !page && Array.from({ length: 5 }, (_, index) => (
-          <article className="panel module-metric-card construction-metric-loading" key={index} aria-hidden="true" />
+          <article className="stat-card module-metric-card" key={index} aria-hidden="true" />
         ))}
       </div>
 

@@ -16,6 +16,7 @@ import {
   X,
 } from 'lucide-react';
 import { CreatorContactsCard } from './CreatorContactsCard';
+import { ModuleMetricChart } from './ModuleMetricChart';
 import { ModalDialog } from './ModalDialog';
 import { ReceiptEntryForm } from './ReceiptEntryForm';
 import { ModuleSelect } from './ModuleSelect';
@@ -647,24 +648,7 @@ export function ModuleWorkspace({ module }: { module: ModuleKey }) {
               <strong className="stat-value">{formatFinancialMetric(metric.label, metric.value)}</strong>
               {metric.note && <span className="stat-note">{metric.note}</span>}
               {metric.chart && metric.chart.length > 0 && (
-                <div className="module-metric-chart" role="img" aria-label={`${metric.label} chart`}>
-                  {(() => {
-                    const chartValues = metric.chart?.map((item) => item.value) ?? [];
-                    const chartMax = Math.max(...chartValues.map((value) => Math.abs(value)), 1);
-                    return (metric.chart ?? []).map((point) => {
-                      const positive = point.value >= 0;
-                      return (
-                        <span className="module-metric-chart-item" key={point.label} title={`${point.label}: ${point.value}`}>
-                          <span
-                            className={`module-metric-chart-bar ${positive ? 'is-positive' : 'is-negative'}`}
-                            style={{ height: `${Math.max(8, (Math.abs(point.value) / chartMax) * 100)}%` }}
-                          />
-                          <small>{point.label}</small>
-                        </span>
-                      );
-                    });
-                  })()}
-                </div>
+                <ModuleMetricChart ariaLabel={`${metric.label} chart`} points={metric.chart} />
               )}
             </article>
           ))}
