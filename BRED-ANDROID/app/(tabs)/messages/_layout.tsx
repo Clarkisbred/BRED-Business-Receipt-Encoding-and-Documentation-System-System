@@ -8,6 +8,7 @@ export default function MessagesLayout() {
       screenOptions={{
         headerShown: false,
         animation: 'slide_from_right',
+        freezeOnBlur: false,
         contentStyle: { backgroundColor: colors.background },
       }}
     />
