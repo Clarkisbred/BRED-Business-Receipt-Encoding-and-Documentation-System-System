@@ -1,7 +1,7 @@
-@"
 node_modules/
 .expo/
 dist/
+dist-ios/
 dist-android/
 web-build/
 
@@ -16,5 +16,4 @@ android/.cxx/
 android/local.properties
 
 *.log
-"@ | Set-Content -Path "BRED-ANDROID/.gitignore"
 android/app/debug.keystore
