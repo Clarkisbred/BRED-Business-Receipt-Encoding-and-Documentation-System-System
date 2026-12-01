@@ -557,7 +557,8 @@ describe('ModuleWorkspace', () => {
     fireEvent.click(screen.getByRole('button', { name: /New receipt/ }));
     expect(screen.getByRole('dialog', { name: 'New receipt' })).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText(/Receipt number/), { target: { value: 'OR-300' } });
-    fireEvent.change(screen.getByRole('combobox', { name: 'Supplier' }), { target: { value: 'supplier-1' } });
+    fireEvent.focus(screen.getByRole('combobox', { name: 'Supplier' }));
+    fireEvent.click(within(screen.getByRole('listbox')).getByRole('option', { name: 'North Supply' }));
     fireEvent.change(screen.getByRole('combobox', { name: 'Category' }), { target: { value: 'materials' } });
     fireEvent.keyDown(screen.getByRole('combobox', { name: 'Category' }), { key: 'ArrowDown' });
     fireEvent.keyDown(screen.getByRole('combobox', { name: 'Category' }), { key: 'Enter' });
@@ -719,9 +720,8 @@ describe('ModuleWorkspace', () => {
     expect(screen.queryByRole('option', { name: 'Midnight Blue' })).not.toBeInTheDocument();
     expect(screen.queryByRole('option', { name: 'Clean Light' })).not.toBeInTheDocument();
     expect(screen.queryByRole('option', { name: 'Graphite' })).not.toBeInTheDocument();
-    fireEvent.change(screen.getByRole('combobox', { name: 'Theme preset' }), {
-      target: { value: 'DEFAULT' },
-    });
+    fireEvent.focus(screen.getByRole('combobox', { name: 'Theme preset' }));
+    fireEvent.click(within(screen.getByRole('listbox')).getByRole('option', { name: 'Default' }));
     fireEvent.click(screen.getByRole('checkbox', { name: 'Dark mode' }));
     fireEvent.click(screen.getByRole('button', { name: 'Save appearance' }));
 

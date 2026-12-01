@@ -3,6 +3,7 @@ import { Check, ChevronDown, CircleDollarSign, FileText, Plus, Printer, X } from
 import type { ModulePageData } from '../api/modules';
 import { ModalDialog } from './ModalDialog';
 import { MoneyInput } from './MoneyInput';
+import { ModuleSelect } from './ModuleSelect';
 
 type BillingAction =
   | 'create-billing'
@@ -747,7 +748,7 @@ export function ConstructionBillingWorkspace({ page, saving, onAction }: Props) 
           </div>
           <label className="module-field">
             <span>Project</span>
-            <select value={projectId} onChange={(event) => {
+            <ModuleSelect value={projectId} onChange={(event) => {
               setProjectId(event.target.value);
               setContractId('');
               setSelectedBillingId('');
@@ -756,7 +757,7 @@ export function ConstructionBillingWorkspace({ page, saving, onAction }: Props) 
             }}>
               <option value="">All projects</option>
               {projectOptions.map((option) => <option value={option.value} key={option.value}>{option.label}</option>)}
-            </select>
+            </ModuleSelect>
           </label>
         </div>
         <div className="construction-billing-balance-grid">
@@ -796,12 +797,12 @@ export function ConstructionBillingWorkspace({ page, saving, onAction }: Props) 
             <h4>Contract-specific limits and enabled adjustments</h4>
             <label className="module-field">
               <span>Contract</span>
-              <select value={contractId} onChange={(event) => setContractId(event.target.value)}>
+              <ModuleSelect value={contractId} onChange={(event) => setContractId(event.target.value)}>
                 <option value="">Project-level configuration</option>
                 {contractOptions.filter((option) => !option.description || option.description === projectId).map((option) => (
                   <option value={option.value} key={option.value}>{option.label}</option>
                 ))}
-              </select>
+              </ModuleSelect>
             </label>
             <label className="module-field">
               <span>Original mobilization advance</span>
@@ -809,10 +810,10 @@ export function ConstructionBillingWorkspace({ page, saving, onAction }: Props) 
             </label>
             <label className="module-field">
               <span>Retention cap method</span>
-              <select value={retentionCapType} onChange={(event) => setRetentionCapType(event.target.value)}>
+              <ModuleSelect value={retentionCapType} onChange={(event) => setRetentionCapType(event.target.value)}>
                 <option value="fixed">Fixed amount</option>
                 <option value="percentage">Percentage of configured basis</option>
-              </select>
+              </ModuleSelect>
             </label>
             {retentionCapType === 'fixed' ? (
               <label className="module-field">
@@ -823,10 +824,10 @@ export function ConstructionBillingWorkspace({ page, saving, onAction }: Props) 
               <>
                 <label className="module-field">
                   <span>Cap basis</span>
-                  <select value={retentionCapBasis} onChange={(event) => setRetentionCapBasis(event.target.value)}>
+                  <ModuleSelect value={retentionCapBasis} onChange={(event) => setRetentionCapBasis(event.target.value)}>
                     <option value="contract_amount">Contract amount including approved revisions</option>
                     <option value="custom">Custom basis amount</option>
-                  </select>
+                  </ModuleSelect>
                 </label>
                 <label className="module-field">
                   <span>Maximum retention rate (%)</span>
@@ -880,18 +881,18 @@ export function ConstructionBillingWorkspace({ page, saving, onAction }: Props) 
           </label>
           <label className="module-field">
             <span>Billing status</span>
-            <select value={billingStatusFilter} onChange={(event) => setBillingStatusFilter(event.target.value)}>
+            <ModuleSelect value={billingStatusFilter} onChange={(event) => setBillingStatusFilter(event.target.value)}>
               <option value="">All statuses</option>
               {['Draft', 'Submitted', 'Under Review', 'Approved', 'Certified', 'Paid', 'Overdue', 'Cancelled']
                 .map((status) => <option key={status} value={status}>{status}</option>)}
-            </select>
+            </ModuleSelect>
           </label>
           <label className="module-field">
             <span>Payment status</span>
-            <select value={paymentStatusFilter} onChange={(event) => setPaymentStatusFilter(event.target.value)}>
+            <ModuleSelect value={paymentStatusFilter} onChange={(event) => setPaymentStatusFilter(event.target.value)}>
               <option value="">All payment statuses</option>
               {['Unpaid', 'Partial', 'Paid'].map((status) => <option key={status} value={status}>{status}</option>)}
-            </select>
+            </ModuleSelect>
           </label>
           <label className="module-field">
             <span>Billing date from</span>
@@ -903,14 +904,14 @@ export function ConstructionBillingWorkspace({ page, saving, onAction }: Props) 
           </label>
           <label className="module-field">
             <span>Sort by</span>
-            <select value={billingSort} onChange={(event) => setBillingSort(event.target.value)}>
+            <ModuleSelect value={billingSort} onChange={(event) => setBillingSort(event.target.value)}>
               <option value="date-desc">Date: newest first</option>
               <option value="date-asc">Date: oldest first</option>
               <option value="number-asc">Billing number: A–Z</option>
               <option value="number-desc">Billing number: Z–A</option>
               <option value="net-desc">Net payable: highest first</option>
               <option value="net-asc">Net payable: lowest first</option>
-            </select>
+            </ModuleSelect>
           </label>
         </div>
         {projectRows.length ? (
@@ -973,23 +974,23 @@ export function ConstructionBillingWorkspace({ page, saving, onAction }: Props) 
             </button>
           </div>
           <form className="module-form construction-billing-form" onSubmit={(event) => void submitBilling(event)}>
-            <label className="module-field"><span>Project *</span><select required value={projectId} onChange={(event) => {
+            <label className="module-field"><span>Project *</span><ModuleSelect required value={projectId} onChange={(event) => {
               setProjectId(event.target.value); setContractId('');
               setAdjustments([]); setBillingDocuments([]);
             }}><option value="">Select a project</option>
               {projectOptions.map((option) => <option value={option.value} key={option.value}>{option.label}</option>)}
-            </select></label>
-            <label className="module-field"><span>Contract</span><select value={contractId} onChange={(event) => setContractId(event.target.value)}>
+            </ModuleSelect></label>
+            <label className="module-field"><span>Contract</span><ModuleSelect value={contractId} onChange={(event) => setContractId(event.target.value)}>
               <option value="">Project-level billing</option>              {contractOptions.filter((option) => !option.description || option.description === projectId).map((option) => (
                 <option value={option.value} key={option.value}>{option.label}</option>
               ))}
-            </select></label>
-            <label className="module-field"><span>Billing type</span><select value={billingType} onChange={(event) => setBillingType(event.target.value)}>
+            </ModuleSelect></label>
+            <label className="module-field"><span>Billing type</span><ModuleSelect value={billingType} onChange={(event) => setBillingType(event.target.value)}>
               {['Progress', 'Mobilization', 'Final', 'Other'].map((value) => <option key={value}>{value}</option>)}
-            </select></label>
-            <label className="module-field"><span>Billing mode</span><select value={billingMode} onChange={(event) => setBillingMode(event.target.value)}>
+            </ModuleSelect></label>
+            <label className="module-field"><span>Billing mode</span><ModuleSelect value={billingMode} onChange={(event) => setBillingMode(event.target.value)}>
               <option value="period">Period billing</option><option value="cumulative">Cumulative billing</option>
-            </select></label>
+            </ModuleSelect></label>
             <p className="construction-billing-mode-note">
               {billingMode === 'cumulative'
                 ? `Enter cumulative gross-to-date. Previously approved billings (${money(priorApprovedBillings)}) are subtracted once to calculate this period's billing.`
@@ -1031,24 +1032,24 @@ export function ConstructionBillingWorkspace({ page, saving, onAction }: Props) 
                     onClick={() => setAdjustments((previous) => previous.filter((_, itemIndex) => itemIndex !== index))}>
                     <X aria-hidden="true" size={16} />
                   </button>
-                  <label className="module-field"><span>Adjustment type</span><select value={item.adjustment_type}
+                  <label className="module-field"><span>Adjustment type</span><ModuleSelect value={item.adjustment_type}
                     onChange={(event) => setAdjustments((previous) => previous.map((entry, itemIndex) =>
                       itemIndex === index ? { ...entry, adjustment_type: event.target.value as AdjustmentType } : entry))}>
                     {adjustmentTypes.filter((type) => enabledAdjustments.has(type.value))
                       .map((type) => <option value={type.value} key={type.value}>{type.label}</option>)}
-                  </select></label>
-                  <label className="module-field"><span>Calculation</span><select value={item.calculation_type}
+                  </ModuleSelect></label>
+                  <label className="module-field"><span>Calculation</span><ModuleSelect value={item.calculation_type}
                     onChange={(event) => setAdjustments((previous) => previous.map((entry, itemIndex) =>
                       itemIndex === index ? { ...entry, calculation_type: event.target.value as AdjustmentDraft['calculation_type'] } : entry))}>
                     <option value="fixed">Fixed amount</option><option value="percentage">Percentage</option><option value="manual">Manual override</option>
-                  </select></label>
-                  <label className="module-field"><span>Calculation basis</span><select value={item.calculation_basis}
+                  </ModuleSelect></label>
+                  <label className="module-field"><span>Calculation basis</span><ModuleSelect value={item.calculation_basis}
                     onChange={(event) => setAdjustments((previous) => previous.map((entry, itemIndex) =>
                       itemIndex === index ? { ...entry, calculation_basis: event.target.value as AdjustmentDraft['calculation_basis'] } : entry))}>
                     {['current_period', 'cumulative', 'contract_amount', 'custom', 'not_applicable'].map((value) => (
                       <option key={value} value={value}>{value.replaceAll('_', ' ')}</option>
                     ))}
-                  </select></label>
+                  </ModuleSelect></label>
                   {item.calculation_type === 'percentage' ? (
                     <>
                       <label className="module-field"><span>Basis amount</span><MoneyInput min={0} value={item.basis_amount}
@@ -1066,7 +1067,7 @@ export function ConstructionBillingWorkspace({ page, saving, onAction }: Props) 
                       itemIndex === index ? { ...entry, description: event.target.value } : entry))} /></label>
                   {item.adjustment_type === 'previous_billing_adjustment' && (
                     <label className="module-field"><span>Previous billing to deduct *</span>
-                      <select required value={item.previous_billing_id}
+                      <ModuleSelect required value={item.previous_billing_id}
                         onChange={(event) => setAdjustments((previous) => previous.map((entry, itemIndex) =>
                           itemIndex === index ? { ...entry, previous_billing_id: event.target.value } : entry))}>
                         <option value="">Select a billing record</option>
@@ -1074,7 +1075,7 @@ export function ConstructionBillingWorkspace({ page, saving, onAction }: Props) 
                           && ['Approved', 'Certified', 'Paid', 'Overdue'].includes(text(row.values.status))
                           && (!contractId || text(row.values.contract_id) === contractId))
                           .map((row) => <option value={row.id} key={row.id}>{text(row.values.billing_number)}</option>)}
-                      </select>
+                      </ModuleSelect>
                     </label>
                   )}
                   {item.adjustment_type === 'materials_on_site' && (

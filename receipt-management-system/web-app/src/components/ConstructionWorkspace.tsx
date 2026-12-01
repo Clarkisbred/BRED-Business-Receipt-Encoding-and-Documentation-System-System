@@ -31,6 +31,7 @@ import {
 } from '../api/modules';
 import { booleanValue, displayValue, inputValue } from '../utils/moduleValues';
 import { formatFinancialMetric } from '../utils/financialFormat';
+import { ModuleSelect } from './ModuleSelect';
 
 const categoryIcons: Record<string, LucideIcon> = {
   'Projects and Planning': FolderKanban,
@@ -272,7 +273,7 @@ export function ConstructionWorkspace({ view = 'construction' }: { view?: Constr
     }
     if (field.type === 'select') {
       return (
-        <select
+        <ModuleSelect
           {...common}
           value={inputValue(value)}
           onChange={(event) => setFormValues((previous) => ({
@@ -284,7 +285,7 @@ export function ConstructionWorkspace({ view = 'construction' }: { view?: Constr
           {(field.options ?? []).map((option) => (
             <option value={option.value} key={option.value}>{option.label}</option>
           ))}
-        </select>
+        </ModuleSelect>
       );
     }
     const inputType = ['text', 'number', 'date'].includes(field.type) ? field.type : 'text';

@@ -18,6 +18,7 @@ import {
 import { CreatorContactsCard } from './CreatorContactsCard';
 import { ModalDialog } from './ModalDialog';
 import { ReceiptEntryForm } from './ReceiptEntryForm';
+import { ModuleSelect } from './ModuleSelect';
 import { booleanValue, displayValue, inputValue } from '../utils/moduleValues';
 import { formatPhilippineTin } from '../utils/tin';
 import { formatFinancialMetric, formatPesoAmount } from '../utils/financialFormat';
@@ -535,7 +536,7 @@ export function ModuleWorkspace({ module }: { module: ModuleKey }) {
     }
     if (field.type === 'select') {
       return (
-        <select
+        <ModuleSelect
           {...common}
           value={textValue}
           onChange={(event) => setFormValues((previous) => ({ ...previous, [field.key]: event.target.value }))}
@@ -544,7 +545,7 @@ export function ModuleWorkspace({ module }: { module: ModuleKey }) {
           {(field.options ?? []).map((option) => (
             <option value={option.value} key={option.value}>{option.label}</option>
           ))}
-        </select>
+        </ModuleSelect>
       );
     }
     if (field.type === 'checkbox') {
@@ -792,7 +793,7 @@ export function ModuleWorkspace({ module }: { module: ModuleKey }) {
             <form className="settings-appearance-form" onSubmit={(event) => void saveSettings(event)}>
               <label className="module-field">
                 <span>Theme preset</span>
-                <select
+                <ModuleSelect
                   aria-label="Theme preset"
                   value={settingsAppearance}
                   onChange={(event) => setSettingsAppearance(event.target.value)}
@@ -803,7 +804,7 @@ export function ModuleWorkspace({ module }: { module: ModuleKey }) {
                   {(appearanceField?.options ?? []).map((option) => (
                     <option value={option.value} key={option.value}>{option.label}</option>
                   ))}
-                </select>
+                </ModuleSelect>
               </label>
               <label className="settings-mode-control">
                 <span className="settings-mode-icon">
@@ -1005,12 +1006,12 @@ export function ModuleWorkspace({ module }: { module: ModuleKey }) {
             </label>
             <label className="module-field">
               <span>Project</span>
-              <select value={selectedProjectId} onChange={(event) => setSelectedProjectId(event.target.value)}>
+              <ModuleSelect value={selectedProjectId} onChange={(event) => setSelectedProjectId(event.target.value)}>
                 <option value="">Unassigned</option>
                 {(data.fields.find((field) => field.key === 'projectId')?.options ?? []).map((option) => (
                   <option value={option.value} key={option.value}>{option.label}</option>
                 ))}
-              </select>
+              </ModuleSelect>
             </label>
             <button className="button button-primary" type="submit" disabled={mapSearching || saving}>
               <Search aria-hidden="true" size={16} /> {mapSearching ? 'Searching…' : 'Search places'}

@@ -3,6 +3,7 @@ import { ChevronDown, Plus, X } from 'lucide-react';
 import Decimal from 'decimal.js';
 import { loadModulePage, saveModuleRecord, type ModulePageData, type ModuleRecord } from '../api/modules';
 import { formatPhilippineTin } from '../utils/tin';
+import { ModuleSelect } from './ModuleSelect';
 
 interface ReceiptEntryFormProps {
   data: ModulePageData;
@@ -428,20 +429,20 @@ export function ReceiptEntryForm({ data, saving, receipt, onSavingChange, onCanc
           </label>
           <label className="module-field">
             <span>Document type <strong aria-hidden="true">*</strong></span>
-            <select required value={type} onChange={(event) => setType(event.target.value)} disabled={saving}>
+            <ModuleSelect required value={type} onChange={(event) => setType(event.target.value)} disabled={saving}>
               {typeOptions.map((option) => <option value={option.value} key={option.value}>{option.label}</option>)}
-            </select>
+            </ModuleSelect>
           </label>
           <label className="module-field">
             <span>Project</span>
-            <select value={projectId} onChange={(event) => setProjectId(event.target.value)} disabled={saving}>
+            <ModuleSelect value={projectId} onChange={(event) => setProjectId(event.target.value)} disabled={saving}>
               <option value="">— None —</option>
               {projectOptions.map((option) => <option value={option.value} key={option.value}>{option.label}</option>)}
-            </select>
+            </ModuleSelect>
           </label>
           <label className="module-field receipt-entry-supplier">
             <span>Supplier <strong aria-hidden="true">*</strong></span>
-            <select required value={supplierId} onChange={(event) => {
+            <ModuleSelect required value={supplierId} onChange={(event) => {
               const nextId = event.target.value;
               const nextSupplier = supplierOptions.find((option) => option.value === nextId);
               setSupplierId(nextId);
@@ -449,7 +450,7 @@ export function ReceiptEntryForm({ data, saving, receipt, onSavingChange, onCanc
             }} disabled={saving}>
               <option value="">Select a supplier…</option>
               {supplierOptions.map((option) => <option value={option.value} key={option.value}>{option.label}</option>)}
-            </select>
+            </ModuleSelect>
           </label>
           <button className="button button-secondary receipt-new-supplier" type="button" onClick={() => setSupplierDialog(true)} disabled={saving}>
             <Plus aria-hidden="true" size={16} /> New supplier
@@ -463,18 +464,18 @@ export function ReceiptEntryForm({ data, saving, receipt, onSavingChange, onCanc
           )}
           <label className="module-field">
             <span>Supplier tax classification (transaction snapshot)</span>
-            <select value={supplierTaxClassification} onChange={(event) => setSupplierTaxClassification(event.target.value)} disabled={saving}>
+            <ModuleSelect value={supplierTaxClassification} onChange={(event) => setSupplierTaxClassification(event.target.value)} disabled={saving}>
               <option value="VAT_REGISTERED">VAT Registered</option>
               <option value="NON_VAT">Non-VAT</option>
               <option value="VAT_EXEMPT">VAT-exempt</option>
               <option value="UNCLASSIFIED">Unclassified</option>
-            </select>
+            </ModuleSelect>
           </label>
           <label className="module-field">
             <span>Account</span>
-            <select value={paymentMethod} onChange={(event) => setPaymentMethod(event.target.value)} disabled={saving}>
+            <ModuleSelect value={paymentMethod} onChange={(event) => setPaymentMethod(event.target.value)} disabled={saving}>
               <option>Cash</option><option>Card</option><option>E-wallet</option>
-            </select>
+            </ModuleSelect>
           </label>
         </div>
 
@@ -578,12 +579,12 @@ export function ReceiptEntryForm({ data, saving, receipt, onSavingChange, onCanc
               <label className="module-field module-field-wide"><span>Address</span><input value={newSupplier.address} onChange={(event) => setNewSupplier((current) => ({ ...current, address: event.target.value }))} disabled={addingSupplier} /></label>
               <label className="module-field module-field-wide"><span>Contact number</span><input value={newSupplier.contactNumber} onChange={(event) => setNewSupplier((current) => ({ ...current, contactNumber: event.target.value }))} disabled={addingSupplier} /></label>
               <label className="module-field module-field-wide"><span>Tax classification</span>
-                <select value={newSupplier.taxClassification} onChange={(event) => setNewSupplier((current) => ({ ...current, taxClassification: event.target.value }))} disabled={addingSupplier}>
+                <ModuleSelect value={newSupplier.taxClassification} onChange={(event) => setNewSupplier((current) => ({ ...current, taxClassification: event.target.value }))} disabled={addingSupplier}>
                   <option value="VAT_REGISTERED">VAT Registered</option>
                   <option value="NON_VAT">Non-VAT</option>
                   <option value="VAT_EXEMPT">VAT-exempt</option>
                   <option value="UNCLASSIFIED">Unclassified</option>
-                </select>
+                </ModuleSelect>
               </label>
               <div className="module-form-actions">
                 <button className="button button-secondary" type="button" onClick={() => setSupplierDialog(false)} disabled={addingSupplier}>Cancel</button>

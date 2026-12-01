@@ -167,7 +167,7 @@ describe('RoyaltiesWorkspace', () => {
     fireEvent.change(screen.getByLabelText('Client Name *'), { target: { value: 'John' } });
     fireEvent.change(screen.getByLabelText('Billing Amount (PHP) *'), { target: { value: '254549.21' } });
     expect(screen.getByLabelText('Billing Amount (PHP) *')).toHaveValue('254,549.21');
-    expect(screen.getByLabelText('Project Name')).toHaveValue('');
+    expect(screen.getByLabelText('Project Name')).toHaveValue('No project selected');
     fireEvent.click(screen.getByText('Advanced Settings'));
     fireEvent.change(screen.getByLabelText('Billing VAT treatment *'), { target: { value: 'NON_VAT' } });
 
@@ -226,7 +226,7 @@ describe('RoyaltiesWorkspace', () => {
     fireEvent.click(screen.getByRole('button', { name: 'New royalty record' }));
 
     fireEvent.change(screen.getByLabelText('Project Name'), { target: { value: 'project-1' } });
-    expect(screen.getByLabelText('Project Name')).toHaveValue('project-1');
+    expect(screen.getByLabelText('Project Name')).toHaveValue('Warehouse Project');
     expect(screen.getByText('Advanced Settings').closest('details')).not.toHaveAttribute('open');
 
     fireEvent.click(screen.getByText('Advanced Settings'));

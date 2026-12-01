@@ -6,6 +6,7 @@ import { MoneyInput } from './MoneyInput';
 import { RoyaltiesAnalytics } from './RoyaltiesAnalytics';
 import type { ModulePageData, ModuleRecord } from '../api/modules';
 import { formatFinancialMetric } from '../utils/financialFormat';
+import { ModuleSelect } from './ModuleSelect';
 
 type RoyaltyAction = 'save-royalty' | 'save-royalty-configuration' | 'record-royalty-return';
 type ConfigValues = {
@@ -633,9 +634,9 @@ export function RoyaltiesWorkspace({ page, saving, onAction }: RoyaltiesWorkspac
           </label>
           <label className="module-field">
             <span>Status</span>
-            <select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}>
+            <ModuleSelect value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}>
               {STATUS_OPTIONS.map((option) => <option value={option.value} key={option.value}>{option.label}</option>)}
-            </select>
+            </ModuleSelect>
           </label>
           <label className="module-field">
             <span>From</span>
@@ -647,11 +648,11 @@ export function RoyaltiesWorkspace({ page, saving, onAction }: RoyaltiesWorkspac
           </label>
           <label className="module-field">
             <span>Sort by</span>
-            <select value={sort} onChange={(event) => setSort(event.target.value)}>
+            <ModuleSelect value={sort} onChange={(event) => setSort(event.target.value)}>
               <option value="oldest">Oldest billing first</option>
               <option value="newest">Newest billing first</option>
               <option value="highest-royalty">Highest royalty first</option>
-            </select>
+            </ModuleSelect>
           </label>
         </div>
 
@@ -807,10 +808,10 @@ export function RoyaltiesWorkspace({ page, saving, onAction }: RoyaltiesWorkspac
                 </label>
                 <label className="module-field">
                   <span>Project Name</span>
-                  <select value={formValues.project_id} onChange={(event) => chooseProject(event.target.value)} disabled={saving}>
+                  <ModuleSelect value={formValues.project_id} onChange={(event) => chooseProject(event.target.value)} disabled={saving}>
                     <option value="">No project selected</option>
                     {projectOptions.map((project) => <option key={project.id} value={project.id}>{project.name}</option>)}
-                  </select>
+                  </ModuleSelect>
                 </label>
                 <label className="module-field">
                   <span>Contract Amount (PHP)</span>
@@ -864,14 +865,14 @@ export function RoyaltiesWorkspace({ page, saving, onAction }: RoyaltiesWorkspac
                 <p>Rates can be customized above for this billing. Company-wide defaults are available through Company settings. For a manual payee, enter the client name in Basic Information.</p>
                 <label className="module-field">
                   <span>Billing VAT treatment <strong aria-hidden="true">*</strong></span>
-                  <select aria-required="true" value={formValues.vat_treatment} onChange={(event) => updateForm('vat_treatment', event.target.value)} disabled={saving}>
+                  <ModuleSelect aria-required="true" value={formValues.vat_treatment} onChange={(event) => updateForm('vat_treatment', event.target.value)} disabled={saving}>
                     <option value="">Choose treatment</option>
                     <option value="VAT_INCLUSIVE">VAT-inclusive billing</option>
                     <option value="VAT_EXCLUSIVE">VAT-exclusive billing</option>
                     <option value="NON_VAT">Non-VAT</option>
                     <option value="VAT_EXEMPT">VAT-exempt</option>
                     <option value="UNCLASSIFIED">Unclassified — confirm invoice treatment</option>
-                  </select>
+                  </ModuleSelect>
                 </label>
               {['VAT_INCLUSIVE', 'VAT_EXCLUSIVE'].includes(formValues.vat_treatment) && (
                 <>
@@ -889,12 +890,12 @@ export function RoyaltiesWorkspace({ page, saving, onAction }: RoyaltiesWorkspac
               )}
               <label className="module-field">
                 <span>Supplier selection</span>
-                <select value={formValues.supplier_id} onChange={(event) => chooseSupplier(event.target.value)} disabled={saving}>
+                <ModuleSelect value={formValues.supplier_id} onChange={(event) => chooseSupplier(event.target.value)} disabled={saving}>
                   <option value="">Manual client/payee entry</option>
                   {suppliers.map((supplier) => <option key={text(supplier.id)} value={text(supplier.id)}>
                     {text(supplier.business_name)} · {text(supplier.tax_classification, 'Unclassified')}
                   </option>)}
-                </select>
+                </ModuleSelect>
               </label>
               <label className="module-field">
                 <span>Supplier tax classification</span>
@@ -902,12 +903,12 @@ export function RoyaltiesWorkspace({ page, saving, onAction }: RoyaltiesWorkspac
               </label>
               <label className="module-field">
                 <span>Contract linking</span>
-                <select value={formValues.contract_id} onChange={(event) => chooseContract(event.target.value)} disabled={saving}>
+                <ModuleSelect value={formValues.contract_id} onChange={(event) => chooseContract(event.target.value)} disabled={saving}>
                   <option value="">No linked contract</option>
                   {contracts.map((contract) => <option key={text(contract.id)} value={text(contract.id)}>
                     {text(contract.contract_name)} · {text(contract.client_name, 'No client')}
                   </option>)}
-                </select>
+                </ModuleSelect>
               </label>
               <label className="module-field">
                 <span>Project UUID (optional)</span>
@@ -1075,9 +1076,9 @@ function BasisField({ label, value, onChange, disabled }: {
   return (
     <label className="module-field">
       <span>{label}</span>
-      <select value={value || 'VAT_EXCLUSIVE'} onChange={(event) => onChange(event.target.value)} disabled={disabled}>
+      <ModuleSelect value={value || 'VAT_EXCLUSIVE'} onChange={(event) => onChange(event.target.value)} disabled={disabled}>
         {BASIS_OPTIONS.map((option) => <option value={option.value} key={option.value}>{option.label}</option>)}
-      </select>
+      </ModuleSelect>
     </label>
   );
 }

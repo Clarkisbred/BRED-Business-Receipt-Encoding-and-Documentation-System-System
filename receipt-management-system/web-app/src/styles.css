@@ -974,7 +974,7 @@ tbody td:nth-child(3) {
 }
 
 .module-field input:not([type="checkbox"]),
-.module-field select,
+.module-field select:not(.module-select-native),
 .module-field textarea {
   width: 100%;
   min-height: 42px;
@@ -1007,10 +1007,22 @@ tbody td:nth-child(3) {
   transition: border-color 120ms ease, box-shadow 120ms ease;
 }
 
+.module-select-control {
+  width: 100%;
+}
+
 .receipt-category-control:focus-within,
 .receipt-category-control.is-open {
   border-color: var(--accent);
   box-shadow: 0 0 0 2px var(--accent-soft);
+}
+
+.receipt-category-control.is-invalid {
+  border-color: var(--danger);
+}
+
+.receipt-category-control.is-invalid:focus-within {
+  box-shadow: 0 0 0 2px var(--danger-soft, var(--danger));
 }
 
 .module-field .receipt-category-control > input {
@@ -1023,6 +1035,19 @@ tbody td:nth-child(3) {
   outline: 0;
   box-shadow: none;
   background: transparent;
+}
+
+.module-field .module-select-native {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  clip-path: inset(50%);
 }
 
 .receipt-category-control > input {
