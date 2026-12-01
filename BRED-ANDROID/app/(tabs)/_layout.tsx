@@ -1,4 +1,5 @@
 import { Redirect, Tabs } from 'expo-router';
+import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '../../src/auth/AuthProvider';
 import { useAppTheme } from '../../src/ui/theme';
@@ -7,7 +8,13 @@ export default function TabLayout() {
   const { status, profile } = useAuth();
   const colors = useAppTheme();
 
-  if (status === 'loading') return null;
+  if (status === 'loading') {
+    return (
+      <View style={[styles.loading, { backgroundColor: colors.background }]}>
+        <ActivityIndicator color={colors.accent} />
+      </View>
+    );
+  }
   if (!profile) return <Redirect href="/sign-in" />;
 
   return (
@@ -51,3 +58,7 @@ export default function TabLayout() {
     </Tabs>
   );
 }
+
+const styles = StyleSheet.create({
+  loading: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+});
