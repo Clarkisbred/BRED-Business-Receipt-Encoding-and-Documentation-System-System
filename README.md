@@ -57,6 +57,9 @@ BRED aims to improve receipt documentation, supplier record management, project 
 
   ## AI chat
 
+<p align="center">
+  <img width="150" alt="BREDlogo" src="https://github.com/user-attachments/assets/6605d8a4-d106-4553-97f1-017bc0e501ed" />
+</p>
 ## [⬇ Download BRED for Windows](https://github.com/Clarkisbred/BRED-Business-Receipt-Encoding-and-Documentation-System-System/releases/latest)
 ---
 
