@@ -42,7 +42,28 @@ export interface DashboardData {
   outstandingPayables?: string;
   outstandingReceivables?: string;
   supplierCount?: number;
-  monthly?: Array<{ month: string; revenue: string; expenses: string; profit: string; cashFlow?: string }>;
+  monthly?: Array<{
+    month: string;
+    revenue: string;
+    expenses: string;
+    profit: string;
+    cashFlow?: string;
+    ewt?: string;
+    invoiceTotal?: string;
+    invoicePaid?: string;
+    invoiceOutstanding?: string;
+    unpaidInvoices?: number;
+    partiallyPaidInvoices?: number;
+    paidInvoices?: number;
+  }>;
+  invoices?: {
+    totalInvoiced: string;
+    totalPaid: string;
+    outstandingBalance: string;
+    unpaidInvoices: number;
+    partiallyPaidInvoices: number;
+    paidInvoices: number;
+  };
   cashFlowAvailable?: boolean;
   expenseBreakdown?: Array<{ name: string; amount: string }>;
   projectMetrics?: Array<{ id: string; name: string; budget: string; actual: string; progress: string }>;

@@ -8,6 +8,7 @@ import com.bred.rms.models.AccountStatus;
 import com.bred.rms.models.Attachment;
 import com.bred.rms.models.ChatMessage;
 import com.bred.rms.models.Company;
+import com.bred.rms.models.InvoicePayment;
 import com.bred.rms.models.Project;
 import com.bred.rms.models.Receipt;
 import com.bred.rms.models.ReceiptItem;
@@ -70,6 +71,7 @@ public final class LocalDatabase {
         final List<Supplier> suppliers = new ArrayList<>();
         final List<Project> projects = new ArrayList<>();
         final List<Receipt> receipts = new ArrayList<>();
+        final List<InvoicePayment> invoicePayments = new ArrayList<>();
         final List<ActivityEntry> activity = new ArrayList<>();
         final List<ChatMessage> messages = new ArrayList<>();
     }
@@ -387,10 +389,14 @@ public final class LocalDatabase {
         return new ReceiptRepository() {
             @Override public List<Receipt> findAll() {
                 return read(s -> s.receipts.stream().sorted(Comparator.comparing(Receipt::date).reversed()
-                        .thenComparing(Receipt::receiptNo)).toList());
+                        .thenComparing(Receipt::receiptNo))
+                        .map(receipt -> receipt.withPayments(paymentsFor(s, receipt.id()))).toList());
             }
 
-            @Override public Optional<Receipt> findById(UUID id) { return read(s -> s.receipts.stream().filter(r -> r.id().equals(id)).findFirst()); }
+            @Override public Optional<Receipt> findById(UUID id) {
+                return read(s -> s.receipts.stream().filter(r -> r.id().equals(id)).findFirst()
+                        .map(receipt -> receipt.withPayments(paymentsFor(s, receipt.id()))));
+            }
 
             @Override public Receipt save(Receipt r) {
                 return write(s -> {
@@ -402,6 +408,15 @@ public final class LocalDatabase {
                         }
                     }
                     Optional<Receipt> previous = s.receipts.stream().filter(x -> x.id().equals(id)).findFirst();
+                    List<InvoicePayment> payments = paymentsFor(s, id);
+                    if (!payments.isEmpty() && (r.type() != ReceiptType.SALES_INVOICE
+                            && r.type() != ReceiptType.CASH_INVOICE)) {
+                        throw new ValidationException("An invoice with payment history cannot be changed to another document type.");
+                    }
+                    if (payments.stream().map(InvoicePayment::amount).reduce(BigDecimal.ZERO, BigDecimal::add)
+                            .compareTo(r.netTotal()) > 0) {
+                        throw new ValidationException("Invoice details cannot reduce Net Payable below the amount already paid.");
+                    }
                     Instant now = Instant.now();
                     User me = who.get();
                     Receipt stored = new Receipt(id, r.receiptNo().trim(), r.date(), r.type(), r.supplierId(), r.projectId(), r.items(),
@@ -414,7 +429,81 @@ public final class LocalDatabase {
                     s.receipts.removeIf(x -> x.id().equals(id));
                     s.receipts.add(stored);
                     log(s, previous.isPresent() ? "receipt.update" : "receipt.create", stored.receiptNo());
-                    return stored;
+                    return stored.withPayments(payments);
+                });
+            }
+
+            @Override public InvoicePayment recordInvoicePayment(UUID receiptId, BigDecimal amount,
+                    LocalDate paymentDate, String paymentMethod, String otherMethod, String reference, UUID requestKey) {
+                return write(s -> {
+                    Receipt invoice = requireInvoice(s, receiptId);
+                    User user = requireActiveCompanyUser(invoice);
+                    if (requestKey == null) throw new ValidationException("Refresh the payment form and try again.");
+                    InvoicePayment duplicate = s.invoicePayments.stream()
+                            .filter(payment -> requestKey.equals(payment.requestKey())).findFirst().orElse(null);
+                    if (duplicate != null) {
+                        if (!duplicate.receiptId().equals(receiptId)
+                                || duplicate.amount().compareTo(paymentAmount(amount)) != 0
+                                || !duplicate.paymentDate().equals(paymentDate)
+                                || !duplicate.paymentMethod().equals(paymentMethod)
+                                || !duplicate.otherMethod().equals(otherMethod == null ? "" : otherMethod.trim())
+                                || !duplicate.reference().equals(reference == null ? "" : reference.trim())) {
+                            throw new ValidationException("This payment request was already used with different details.");
+                        }
+                        return duplicate;
+                    }
+                    BigDecimal paid = paymentsFor(s, receiptId).stream().map(InvoicePayment::amount)
+                            .reduce(BigDecimal.ZERO, BigDecimal::add);
+                    BigDecimal balance = invoice.netTotal().subtract(paid);
+                    BigDecimal normalized = paymentAmount(amount);
+                    if (balance.signum() <= 0) throw new ValidationException("This invoice has no outstanding balance.");
+                    if (normalized.compareTo(balance) > 0) {
+                        throw new ValidationException("Payment cannot exceed the latest outstanding balance of "
+                                + balance.setScale(2, java.math.RoundingMode.HALF_UP).toPlainString() + ".");
+                    }
+                    InvoicePayment payment = new InvoicePayment(UUID.randomUUID(), receiptId, normalized,
+                            paymentDate, paymentMethod, reference, user.id(), Instant.now(), requestKey, otherMethod);
+                    s.invoicePayments.add(payment);
+                    log(s, "invoice.payment.create", invoice.receiptNo() + " · " + normalized.toPlainString());
+                    return payment;
+                });
+            }
+
+            @Override public InvoicePayment updateInvoicePayment(UUID receiptId, UUID paymentId, BigDecimal amount,
+                    LocalDate paymentDate, String paymentMethod, String otherMethod, String reference) {
+                return write(s -> {
+                    Receipt invoice = requireInvoice(s, receiptId);
+                    User user = requirePaymentManager(invoice);
+                    InvoicePayment previous = s.invoicePayments.stream()
+                            .filter(payment -> payment.id().equals(paymentId) && payment.receiptId().equals(receiptId))
+                            .findFirst().orElseThrow(() -> new ValidationException("That payment is no longer available."));
+                    BigDecimal paidOther = paymentsFor(s, receiptId).stream()
+                            .filter(payment -> !payment.id().equals(paymentId)).map(InvoicePayment::amount)
+                            .reduce(BigDecimal.ZERO, BigDecimal::add);
+                    BigDecimal normalized = paymentAmount(amount);
+                    if (paidOther.add(normalized).compareTo(invoice.netTotal()) > 0) {
+                        throw new ValidationException("Payment cannot exceed the latest outstanding balance.");
+                    }
+                    InvoicePayment updated = new InvoicePayment(previous.id(), receiptId, normalized,
+                            paymentDate, paymentMethod, reference, previous.recordedBy(), previous.recordedAt(),
+                            previous.requestKey(), otherMethod);
+                    s.invoicePayments.removeIf(payment -> payment.id().equals(paymentId));
+                    s.invoicePayments.add(updated);
+                    log(s, "invoice.payment.update", invoice.receiptNo() + " · " + normalized.toPlainString()
+                            + " · by " + user.fullName());
+                    return updated;
+                });
+            }
+
+            @Override public void deleteInvoicePayment(UUID receiptId, UUID paymentId) {
+                write(s -> {
+                    Receipt invoice = requireInvoice(s, receiptId);
+                    requirePaymentManager(invoice);
+                    boolean removed = s.invoicePayments.removeIf(payment ->
+                            payment.id().equals(paymentId) && payment.receiptId().equals(receiptId));
+                    if (!removed) throw new ValidationException("That payment is no longer available.");
+                    log(s, "invoice.payment.delete", invoice.receiptNo() + " · " + paymentId);
+                    return null;
                 });
             }
 
@@ -423,6 +512,7 @@ public final class LocalDatabase {
                     Optional<Receipt> found = s.receipts.stream().filter(x -> x.id().equals(id)).findFirst();
                     if (found.isEmpty()) return List.of();
                     s.receipts.removeIf(x -> x.id().equals(id));
+                    s.invoicePayments.removeIf(payment -> payment.receiptId().equals(id));
                     log(s, "receipt.delete", found.get().receiptNo());
                     return found.get().attachments().stream().map(Attachment::storagePath).toList();
                 });
@@ -565,6 +655,45 @@ public final class LocalDatabase {
         s.activity.add(new ActivityEntry(Instant.now(), me == null ? null : me.id(), me == null ? "" : me.fullName(), action, detail));
     }
 
+    private static List<InvoicePayment> paymentsFor(State s, UUID receiptId) {
+        return s.invoicePayments.stream().filter(payment -> payment.receiptId().equals(receiptId))
+                .sorted(Comparator.comparing(InvoicePayment::paymentDate)
+                        .thenComparing(InvoicePayment::recordedAt).thenComparing(InvoicePayment::id)).toList();
+    }
+
+    private static Receipt requireInvoice(State s, UUID receiptId) {
+        Receipt receipt = s.receipts.stream().filter(candidate -> candidate.id().equals(receiptId)).findFirst()
+                .orElseThrow(() -> new ValidationException("That invoice is no longer available."));
+        if (receipt.type() != ReceiptType.SALES_INVOICE && receipt.type() != ReceiptType.CASH_INVOICE) {
+            throw new ValidationException("Payments can only be recorded against Sales or Cash Invoices.");
+        }
+        return receipt;
+    }
+
+    private User requireActiveCompanyUser(Receipt invoice) {
+        User user = who.get();
+        if (user == null || !user.active()
+                || (user.role() != Role.CREATOR && !java.util.Objects.equals(user.companyId(), invoice.companyId()))) {
+            throw new SecurityException("You are not allowed to record a payment for this invoice.");
+        }
+        return user;
+    }
+
+    private User requirePaymentManager(Receipt invoice) {
+        User user = requireActiveCompanyUser(invoice);
+        if (!user.role().canManageCompany()) {
+            throw new SecurityException("Only a company administrator can edit or delete invoice payments.");
+        }
+        return user;
+    }
+
+    private static BigDecimal paymentAmount(BigDecimal amount) {
+        if (amount == null || amount.signum() <= 0 || amount.scale() > 2) {
+            throw new ValidationException("Enter a payment amount greater than zero with no more than two decimal places.");
+        }
+        return amount.setScale(2, java.math.RoundingMode.UNNECESSARY);
+    }
+
     private static UUID companyIdFor(State s, User user) {
         return user.companyId() == null ? s.companies.get(0).id() : user.companyId();
     }
@@ -634,6 +763,14 @@ public final class LocalDatabase {
                         n.path("revisedContractAmount").isNumber() ? n.path("revisedContractAmount").decimalValue() : java.math.BigDecimal.ZERO));
             }
             for (JsonNode n : root.path("receipts")) s.receipts.add(readReceipt(n, s.accounts, defaultCompany));
+            for (JsonNode n : root.path("invoicePayments")) {
+                s.invoicePayments.add(new InvoicePayment(UUID.fromString(n.path("id").asText()),
+                        UUID.fromString(n.path("receiptId").asText()), new BigDecimal(n.path("amount").asText()),
+                        LocalDate.parse(n.path("paymentDate").asText()), n.path("paymentMethod").asText(),
+                        n.path("reference").asText(""), uuidOrNull(n.path("recordedBy")),
+                        Instant.parse(n.path("recordedAt").asText()), uuidOrNull(n.path("requestKey")),
+                        n.path("otherMethod").asText("")));
+            }
             for (JsonNode n : root.path("activity")) {
                 s.activity.add(new ActivityEntry(Instant.parse(n.path("at").asText()), uuidOrNull(n.path("userId")), n.path("userName").asText(),
                         n.path("action").asText(), n.path("detail").asText()));
@@ -741,6 +878,17 @@ public final class LocalDatabase {
             if (r.encodedBy() != null) n.put("encodedBy", r.encodedBy().toString());
             if (r.companyId() != null) n.put("companyId", r.companyId().toString());
             n.put("createdAt", r.createdAt().toString()).put("modifiedAt", r.modifiedAt().toString());
+        }
+        ArrayNode invoicePayments = root.putArray("invoicePayments");
+        for (InvoicePayment payment : state.invoicePayments) {
+            ObjectNode n = invoicePayments.addObject();
+            n.put("id", payment.id().toString()).put("receiptId", payment.receiptId().toString())
+                    .put("amount", payment.amount().toPlainString()).put("paymentDate", payment.paymentDate().toString())
+                    .put("paymentMethod", payment.paymentMethod()).put("otherMethod", payment.otherMethod())
+                    .put("reference", payment.reference())
+                    .put("recordedAt", payment.recordedAt().toString());
+            if (payment.recordedBy() != null) n.put("recordedBy", payment.recordedBy().toString());
+            if (payment.requestKey() != null) n.put("requestKey", payment.requestKey().toString());
         }
         ArrayNode activity = root.putArray("activity");
         for (ActivityEntry a : state.activity) {

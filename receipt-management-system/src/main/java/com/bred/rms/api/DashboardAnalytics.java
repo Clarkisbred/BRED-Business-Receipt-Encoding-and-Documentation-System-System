@@ -3,6 +3,8 @@ package com.bred.rms.api;
 import com.bred.rms.models.Project;
 import com.bred.rms.models.Receipt;
 import com.bred.rms.models.ReceiptMath;
+import com.bred.rms.models.InvoicePayment;
+import com.bred.rms.models.ReceiptType;
 import com.fasterxml.jackson.databind.JsonNode;
 
 import java.math.BigDecimal;
@@ -36,6 +38,12 @@ final class DashboardAnalytics {
         BigDecimal totalExpenses = BigDecimal.ZERO;
         BigDecimal monthSpend = BigDecimal.ZERO;
         int monthReceiptCount = 0;
+        BigDecimal totalInvoiced = BigDecimal.ZERO;
+        BigDecimal totalPaid = BigDecimal.ZERO;
+        BigDecimal outstandingInvoiceBalance = BigDecimal.ZERO;
+        int unpaidInvoices = 0;
+        int partiallyPaidInvoices = 0;
+        int paidInvoices = 0;
 
         for (Receipt receipt : receipts) {
             BigDecimal amount = receipt.grandTotal();
@@ -44,6 +52,7 @@ final class DashboardAnalytics {
                 YearMonth month = YearMonth.from(receipt.date());
                 MonthlyTotals totals = months.computeIfAbsent(month, ignored -> new MonthlyTotals());
                 totals.expenses = totals.expenses.add(amount);
+                totals.ewt = totals.ewt.add(receipt.ewtAmount());
                 if (month.equals(currentMonth)) {
                     monthSpend = monthSpend.add(amount);
                     monthReceiptCount++;
@@ -54,6 +63,28 @@ final class DashboardAnalytics {
             if (receipt.projectId() != null) {
                 receiptCounts.merge(receipt.projectId(), 1, Integer::sum);
                 receiptSpend.merge(receipt.projectId(), amount, BigDecimal::add);
+            }
+            if (receipt.type() == ReceiptType.SALES_INVOICE || receipt.type() == ReceiptType.CASH_INVOICE) {
+                BigDecimal netPayable = receipt.netTotal();
+                if (netPayable.signum() <= 0) continue;
+                BigDecimal invoicePaid = receipt.payments().stream().map(InvoicePayment::amount)
+                        .reduce(BigDecimal.ZERO, BigDecimal::add);
+                BigDecimal balance = netPayable.subtract(invoicePaid).max(BigDecimal.ZERO);
+                totalInvoiced = totalInvoiced.add(netPayable);
+                totalPaid = totalPaid.add(invoicePaid);
+                outstandingInvoiceBalance = outstandingInvoiceBalance.add(balance);
+                if (receipt.date() != null) {
+                    MonthlyTotals totals = months.computeIfAbsent(YearMonth.from(receipt.date()), ignored -> new MonthlyTotals());
+                    totals.invoiceTotal = totals.invoiceTotal.add(netPayable);
+                    totals.invoicePaid = totals.invoicePaid.add(invoicePaid);
+                    totals.invoiceOutstanding = totals.invoiceOutstanding.add(balance);
+                    if (invoicePaid.signum() == 0) totals.unpaidInvoices++;
+                    else if (balance.signum() == 0) totals.paidInvoices++;
+                    else totals.partiallyPaidInvoices++;
+                }
+                if (invoicePaid.signum() == 0) unpaidInvoices++;
+                else if (balance.signum() == 0) paidInvoices++;
+                else partiallyPaidInvoices++;
             }
         }
 
@@ -127,7 +158,9 @@ final class DashboardAnalytics {
                     MonthlyTotals totals = entry.getValue();
                     BigDecimal profit = totals.revenue.subtract(totals.expenses);
                     return new LocalApiServer.MonthlyMetric(entry.getKey().toString(), money(totals.revenue),
-                            money(totals.expenses), money(profit), money(totals.cashFlow));
+                            money(totals.expenses), money(profit), money(totals.cashFlow), money(totals.ewt),
+                            money(totals.invoiceTotal), money(totals.invoicePaid), money(totals.invoiceOutstanding),
+                            totals.unpaidInvoices, totals.partiallyPaidInvoices, totals.paidInvoices);
                 })
                 .toList();
         List<LocalApiServer.ExpenseMetric> expenseBreakdown = expensesByType.entrySet().stream()
@@ -140,7 +173,9 @@ final class DashboardAnalytics {
                 money(totalExpenses), money(monthSpend), monthReceiptCount, receipts.size(), projects.size(),
                 List.copyOf(projectSummaries), money(totalRevenue), money(totalExpenses), money(netProfit),
                 money(outstandingPayables), money(outstandingReceivables), supplierCount,
-                List.copyOf(monthly), List.copyOf(expenseBreakdown), List.copyOf(projectMetrics), cashFlowAvailable);
+                List.copyOf(monthly), List.copyOf(expenseBreakdown), List.copyOf(projectMetrics), cashFlowAvailable,
+                new LocalApiServer.InvoiceSummary(money(totalInvoiced), money(totalPaid),
+                        money(outstandingInvoiceBalance), unpaidInvoices, partiallyPaidInvoices, paidInvoices));
     }
 
     private static BigDecimal outstandingPayables(List<JsonNode> payables) {
@@ -183,5 +218,12 @@ final class DashboardAnalytics {
         private BigDecimal revenue = BigDecimal.ZERO;
         private BigDecimal expenses = BigDecimal.ZERO;
         private BigDecimal cashFlow = BigDecimal.ZERO;
+        private BigDecimal ewt = BigDecimal.ZERO;
+        private BigDecimal invoiceTotal = BigDecimal.ZERO;
+        private BigDecimal invoicePaid = BigDecimal.ZERO;
+        private BigDecimal invoiceOutstanding = BigDecimal.ZERO;
+        private int unpaidInvoices;
+        private int partiallyPaidInvoices;
+        private int paidInvoices;
     }
 }

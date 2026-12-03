@@ -49,7 +49,18 @@ public final class LocalApiServer implements AutoCloseable {
     public record UserProfile(String id, String fullName, String email, String role, String companyName) { }
     public record SessionResponse(UserProfile user) { }
     public record ProjectSummary(String id, String name, String code, int receiptCount, String spend) { }
-    public record MonthlyMetric(String month, String revenue, String expenses, String profit, String cashFlow) { }
+    public record MonthlyMetric(String month, String revenue, String expenses, String profit, String cashFlow, String ewt,
+                                String invoiceTotal, String invoicePaid, String invoiceOutstanding,
+                                int unpaidInvoices, int partiallyPaidInvoices, int paidInvoices) {
+        public MonthlyMetric(String month, String revenue, String expenses, String profit, String cashFlow, String ewt) {
+            this(month, revenue, expenses, profit, cashFlow, ewt, "0.00", "0.00", "0.00", 0, 0, 0);
+        }
+        public MonthlyMetric(String month, String revenue, String expenses, String profit, String cashFlow) {
+            this(month, revenue, expenses, profit, cashFlow, "0.00");
+        }
+    }
+    public record InvoiceSummary(String totalInvoiced, String totalPaid, String outstandingBalance,
+                                int unpaidInvoices, int partiallyPaidInvoices, int paidInvoices) { }
     public record ExpenseMetric(String name, String amount) { }
     public record ProjectMetric(String id, String name, String budget, String actual, String progress) { }
     public record DashboardData(String totalSpend, String monthSpend, int monthReceiptCount,
@@ -57,12 +68,25 @@ public final class LocalApiServer implements AutoCloseable {
                                 String totalRevenue, String totalExpenses, String netProfit,
                                 String outstandingPayables, String outstandingReceivables, int supplierCount,
                                 List<MonthlyMetric> monthly, List<ExpenseMetric> expenseBreakdown,
-                                List<ProjectMetric> projectMetrics, boolean cashFlowAvailable) {
+                                List<ProjectMetric> projectMetrics, boolean cashFlowAvailable,
+                                InvoiceSummary invoices) {
+        public DashboardData(String totalSpend, String monthSpend, int monthReceiptCount,
+                             int totalReceiptCount, int projectCount, List<ProjectSummary> projects,
+                             String totalRevenue, String totalExpenses, String netProfit,
+                             String outstandingPayables, String outstandingReceivables, int supplierCount,
+                             List<MonthlyMetric> monthly, List<ExpenseMetric> expenseBreakdown,
+                             List<ProjectMetric> projectMetrics, boolean cashFlowAvailable) {
+            this(totalSpend, monthSpend, monthReceiptCount, totalReceiptCount, projectCount, projects,
+                    totalRevenue, totalExpenses, netProfit, outstandingPayables, outstandingReceivables,
+                    supplierCount, monthly, expenseBreakdown, projectMetrics, cashFlowAvailable,
+                    new InvoiceSummary("0.00", "0.00", "0.00", 0, 0, 0));
+        }
         public DashboardData(String totalSpend, String monthSpend, int monthReceiptCount,
                              int totalReceiptCount, int projectCount, List<ProjectSummary> projects) {
             this(totalSpend, monthSpend, monthReceiptCount, totalReceiptCount, projectCount, projects,
                     "0.00", totalSpend, "0.00", "0.00", "0.00", 0,
-                    List.of(), List.of(), List.of(), false);
+                    List.of(), List.of(), List.of(), false,
+                    new InvoiceSummary("0.00", "0.00", "0.00", 0, 0, 0));
         }
     }
     public record ModuleOption(String label, String value, String description, String taxClassification) {

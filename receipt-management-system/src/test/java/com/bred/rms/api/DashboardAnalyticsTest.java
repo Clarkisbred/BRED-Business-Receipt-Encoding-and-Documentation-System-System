@@ -1,6 +1,7 @@
 package com.bred.rms.api;
 
 import com.bred.rms.models.Project;
+import com.bred.rms.models.InvoicePayment;
 import com.bred.rms.models.Receipt;
 import com.bred.rms.models.ReceiptItem;
 import com.bred.rms.models.ReceiptType;
@@ -10,6 +11,7 @@ import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.Instant;
 import java.time.YearMonth;
 import java.util.ArrayList;
 import java.util.List;
@@ -76,6 +78,39 @@ class DashboardAnalyticsTest {
         assertEquals("1250.00", data.projectMetrics().get(0).actual());
         assertEquals("125.00", data.projectMetrics().get(0).progress());
         assertTrue(data.cashFlowAvailable());
+    }
+
+    @Test
+    void invoiceAnalyticsUseInvoiceDocumentsAndActualPaymentRecordsOnly() {
+        UUID projectId = UUID.randomUUID();
+        Receipt fullyPaid = receipt("INV-PAID", LocalDate.of(2026, 3, 5), ReceiptType.SALES_INVOICE,
+                projectId, "100.00", "0.00");
+        fullyPaid = fullyPaid.withPayments(List.of(new InvoicePayment(UUID.randomUUID(), fullyPaid.id(),
+                new BigDecimal("100.00"), LocalDate.of(2026, 3, 20), "Cash", "", UUID.randomUUID(), Instant.EPOCH)));
+        Receipt partiallyPaid = receipt("INV-PART", LocalDate.of(2026, 3, 6), ReceiptType.CASH_INVOICE,
+                projectId, "50.00", "0.00");
+        partiallyPaid = partiallyPaid.withPayments(List.of(new InvoicePayment(UUID.randomUUID(), partiallyPaid.id(),
+                new BigDecimal("15.00"), LocalDate.of(2026, 3, 21), "Card", "REF-1",
+                UUID.randomUUID(), Instant.EPOCH)));
+        Receipt acknowledgement = receipt("OR-PAY", LocalDate.of(2026, 3, 22), ReceiptType.OFFICIAL_RECEIPT,
+                projectId, "100.00", "0.00");
+
+        LocalApiServer.DashboardData data = DashboardAnalytics.build(
+                List.of(fullyPaid, partiallyPaid, acknowledgement), List.of(), 0, List.of(), List.of(),
+                List.of(), List.of(), List.of(), YearMonth.of(2026, 3));
+
+        assertEquals("150.00", data.invoices().totalInvoiced());
+        assertEquals("115.00", data.invoices().totalPaid());
+        assertEquals("35.00", data.invoices().outstandingBalance());
+        assertEquals(0, data.invoices().unpaidInvoices());
+        assertEquals(1, data.invoices().partiallyPaidInvoices());
+        assertEquals(1, data.invoices().paidInvoices());
+        assertEquals("150.00", data.monthly().get(0).invoiceTotal());
+        assertEquals("115.00", data.monthly().get(0).invoicePaid());
+        assertEquals("35.00", data.monthly().get(0).invoiceOutstanding());
+        assertEquals(0, data.monthly().get(0).unpaidInvoices());
+        assertEquals(1, data.monthly().get(0).partiallyPaidInvoices());
+        assertEquals(1, data.monthly().get(0).paidInvoices());
     }
 
     private static Receipt receipt(String number, LocalDate date, ReceiptType type, UUID projectId,

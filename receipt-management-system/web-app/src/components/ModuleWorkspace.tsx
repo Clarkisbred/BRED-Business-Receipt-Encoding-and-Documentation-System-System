@@ -20,6 +20,7 @@ import { ModuleMetricChart } from './ModuleMetricChart';
 import { MapLocationPicker } from './MapLocationPicker';
 import { ModalDialog } from './ModalDialog';
 import { ReceiptEntryForm } from './ReceiptEntryForm';
+import { InvoicePaymentPanel } from './InvoicePaymentPanel';
 import { ModuleSelect } from './ModuleSelect';
 import { booleanValue, displayValue, inputValue } from '../utils/moduleValues';
 import { formatPhilippineTin } from '../utils/tin';
@@ -140,6 +141,7 @@ export function ModuleWorkspace({ module }: { module: ModuleKey }) {
   const [receiptSupplier, setReceiptSupplier] = useState('');
   const [receiptProject, setReceiptProject] = useState('');
   const [receiptType, setReceiptType] = useState('');
+  const [invoiceView, setInvoiceView] = useState(false);
   const [selectedReceiptId, setSelectedReceiptId] = useState<string | null>(null);
   const [selectedMapMarkerId, setSelectedMapMarkerId] = useState<string | null>(null);
   const [constructionArea, setConstructionArea] = useState('All areas');
@@ -200,6 +202,7 @@ export function ModuleWorkspace({ module }: { module: ModuleKey }) {
     setReceiptSupplier('');
     setReceiptProject('');
     setReceiptType('');
+    setInvoiceView(false);
     setSelectedReceiptId(null);
     setSelectedMapMarkerId(null);
     setMapPickerOpen(false);
@@ -216,6 +219,7 @@ export function ModuleWorkspace({ module }: { module: ModuleKey }) {
       if (normalized && !Object.values(row.values)
         .some((value) => displayValue(value).toLocaleLowerCase().includes(normalized))) return false;
       if (module === 'RECEIPTS') {
+        if (invoiceView && !['sales_invoice', 'cash_invoice'].includes(displayValue(row.values.typeValue))) return false;
         const date = displayValue(row.values.date);
         const supplier = displayValue(row.values.supplier);
         const project = displayValue(row.values.project);
@@ -241,7 +245,7 @@ export function ModuleWorkspace({ module }: { module: ModuleKey }) {
       return true;
     });
   }, [accountStatus, constructionArea, data, module, query, receiptFrom, receiptProject,
-    receiptSupplier, receiptTo, receiptType, reportGroup]);
+    receiptSupplier, receiptTo, receiptType, reportGroup, invoiceView]);
 
   const receiptSuppliers = useMemo(() => uniqueValues(data?.rows ?? [], 'supplier'), [data]);
   const receiptProjects = useMemo(() => uniqueValues(data?.rows ?? [], 'project'), [data]);
@@ -1132,9 +1136,11 @@ export function ModuleWorkspace({ module }: { module: ModuleKey }) {
             data={data}
             saving={saving}
             {...(editedReceipt ? { receipt: editedReceipt } : {})}
+            invoiceMode={invoiceView}
             onSavingChange={setSaving}
             onCancel={() => { setEditingId(null); setFormValues({}); }}
             onSaved={(updated) => { setData(updated); setEditingId(null); setFormValues({}); }}
+            onPaymentChanged={setData}
           />
         </ModalDialog>
       )}
@@ -1245,7 +1251,7 @@ export function ModuleWorkspace({ module }: { module: ModuleKey }) {
           <div className="panel-heading module-table-heading">
             <div>
               <h3 id="module-records-title">
-                {module === 'RECEIPTS' ? 'Receipt register'
+                {module === 'RECEIPTS' ? invoiceView ? 'Invoice register' : 'Receipt register'
                   : module === 'USERS' ? 'Accounts'
                     : module === 'ACTIVITY_LOG' || module === 'HISTORY' ? 'Recent activity'
                       : module === 'CONSTRUCTION' ? 'Construction records' : 'Records'}
@@ -1258,14 +1264,24 @@ export function ModuleWorkspace({ module }: { module: ModuleKey }) {
               <input
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
-                placeholder={module === 'RECEIPTS' ? 'Search receipt, supplier, item or project' : 'Search records'}
-                aria-label={module === 'RECEIPTS' ? 'Search receipts' : 'Search records'}
+                placeholder={module === 'RECEIPTS'
+                  ? invoiceView ? 'Search invoice, supplier, item or project' : 'Search receipt, supplier, item or project'
+                  : 'Search records'}
+                aria-label={module === 'RECEIPTS' ? invoiceView ? 'Search invoices' : 'Search receipts' : 'Search records'}
               />
             </label>
           </div>
+          {module === 'RECEIPTS' && (
+            <div className="receipt-register-tabs" role="tablist" aria-label="Document register">
+              <button type="button" role="tab" aria-selected={!invoiceView}
+                className={!invoiceView ? 'is-selected' : ''} onClick={() => setInvoiceView(false)}>All receipts</button>
+              <button type="button" role="tab" aria-selected={invoiceView}
+                className={invoiceView ? 'is-selected' : ''} onClick={() => setInvoiceView(true)}>Invoices</button>
+            </div>
+          )}
           {loading ? <LoadingRows /> : rows.length === 0 ? (
             <div className="module-empty-state">
-              <strong>{data.rows.length === 0 ? 'No records yet' : 'No matching records'}</strong>
+              <strong>{data.rows.length === 0 ? 'No records yet' : invoiceView ? 'No invoices match these filters' : 'No matching records'}</strong>
               <span>{data.rows.length === 0 ? 'Records added to BRED will appear here.' : 'Try changing your search or filters.'}</span>
               {data.canCreate && data.rows.length === 0 && (
                 <button className="button button-secondary" type="button" onClick={beginCreate}>Create the first record</button>
@@ -1277,6 +1293,11 @@ export function ModuleWorkspace({ module }: { module: ModuleKey }) {
                 <thead>
                   <tr>
                     {data.columns.map((column) => <th className={column.numeric ? 'is-numeric' : undefined} key={column.key}>{column.label}</th>)}
+                    {module === 'RECEIPTS' && <>
+                      <th className="receipt-payment-status-column">Payment status</th>
+                      <th className="is-numeric receipt-total-paid-column">Total paid</th>
+                      <th className="is-numeric receipt-remaining-balance-column">Remaining balance</th>
+                    </>}
                     {module !== 'RECEIPTS' && (data.canEdit || data.canDelete) && (
                       <th className="module-actions-heading">Actions</th>
                     )}
@@ -1315,6 +1336,18 @@ export function ModuleWorkspace({ module }: { module: ModuleKey }) {
                           </td>
                         );
                       })}
+                      {module === 'RECEIPTS' && (() => {
+                        const invoiceRow = ['sales_invoice', 'cash_invoice'].includes(displayValue(row.values.typeValue));
+                        return (
+                          <>
+                            <td className="receipt-payment-status-column">{invoiceRow
+                              ? <span className={`module-state-pill is-${displayValue(row.values.paymentStatus) === 'Paid' ? 'success' : 'warning'}`}>{displayValue(row.values.paymentStatus)}</span>
+                              : '—'}</td>
+                            <td className="is-numeric receipt-total-paid-column">{invoiceRow ? pesoDisplay(row.values.totalPaid) : '—'}</td>
+                            <td className="is-numeric receipt-remaining-balance-column">{invoiceRow ? pesoDisplay(row.values.outstandingBalance) : '—'}</td>
+                          </>
+                        );
+                      })()}
                       {module !== 'RECEIPTS' && (data.canEdit || data.canDelete) && (
                         <td className="module-row-actions">
                           {data.canEdit && <button className="text-button" type="button"
@@ -1345,7 +1378,7 @@ export function ModuleWorkspace({ module }: { module: ModuleKey }) {
           <aside className="panel module-record-detail" aria-labelledby="receipt-detail-title">
             <div className="panel-heading">
               <div>
-                <p className="eyebrow">RECEIPT DETAILS</p>
+                <p className="eyebrow">{['sales_invoice', 'cash_invoice'].includes(displayValue(selectedReceipt.values.typeValue)) ? 'INVOICE DETAILS' : 'RECEIPT DETAILS'}</p>
                 <h3 id="receipt-detail-title">{displayValue(selectedReceipt.values.receiptNo)}</h3>
               </div>
               <button className="icon-button" type="button" aria-label="Close receipt details" onClick={() => setSelectedReceiptId(null)}>
@@ -1384,13 +1417,21 @@ export function ModuleWorkspace({ module }: { module: ModuleKey }) {
                   : displayValue(selectedReceipt.values.attachmentNames)}</dd>
               </div>
             </dl>
+            {['sales_invoice', 'cash_invoice'].includes(displayValue(selectedReceipt.values.typeValue)) && (
+              <InvoicePaymentPanel
+                invoice={selectedReceipt}
+                canRecord={data.canEdit}
+                canManage={selectedReceipt.values.canManagePayments === true}
+                onChanged={setData}
+              />
+            )}
             {(data.canEdit || data.canDelete) && (
               <div className="module-detail-actions">
                 {data.canEdit && (
                   <button
                     className="button button-secondary module-detail-edit"
                     type="button"
-                    aria-label="Edit receipt"
+                    aria-label={['sales_invoice', 'cash_invoice'].includes(displayValue(selectedReceipt.values.typeValue)) ? 'Edit invoice' : 'Edit receipt'}
                     onClick={() => beginEdit(selectedReceipt.id)}
                     disabled={saving}
                   >

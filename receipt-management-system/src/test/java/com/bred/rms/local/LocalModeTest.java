@@ -4,6 +4,7 @@ import com.bred.rms.config.AppContext;
 import com.bred.rms.models.Attachment;
 import com.bred.rms.models.ChatMessage;
 import com.bred.rms.models.Company;
+import com.bred.rms.models.InvoicePayment;
 import com.bred.rms.models.Project;
 import com.bred.rms.models.Receipt;
 import com.bred.rms.models.ReceiptItem;
@@ -96,6 +97,67 @@ class LocalModeTest {
         assertArrayEquals(bytes, second.attachments.download(r.attachments().get(0)));
         assertEquals("Sample Hardware", second.suppliers.findAll().get(0).businessName());
         assertTrue(second.activityLog.findAll().stream().anyMatch(a -> a.action().equals("receipt.create") && a.detail().equals("OR-1")));
+    }
+
+    @Test
+    void invoicePaymentsAreAtomicIdempotentAuditedAndPersistWithoutBeingLostOnEdit() throws Exception {
+        Path dir = newDir();
+        AppContext ctx = adminContext(dir);
+        Supplier supplier = ctx.suppliers.save(new Supplier(null, "Invoice supplier", "555-000", "", ""));
+        Receipt draft = new Receipt(null, "INV-001", LocalDate.of(2026, 11, 20), ReceiptType.SALES_INVOICE,
+                supplier.id(), null, List.of(new ReceiptItem("Service", BigDecimal.ONE, new BigDecimal("100.00"))),
+                BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, List.of(), null, null, null,
+                null, "", "Cash", BigDecimal.ZERO, "SERVICES", "UNCLASSIFIED");
+        Receipt invoice = ctx.receipts.save(draft);
+        UUID requestKey = UUID.randomUUID();
+        InvoicePayment payment = ctx.receipts.recordInvoicePayment(invoice.id(), new BigDecimal("40.00"),
+                LocalDate.of(2026, 11, 22), "Other", "Mobile wallet", "BANK-1", requestKey);
+        InvoicePayment repeated = ctx.receipts.recordInvoicePayment(invoice.id(), new BigDecimal("40.00"),
+                LocalDate.of(2026, 11, 22), "Other", "Mobile wallet", "BANK-1", requestKey);
+        assertEquals(payment.id(), repeated.id());
+        assertEquals("Mobile wallet", repeated.otherMethod());
+        assertEquals(1, ctx.receipts.find(invoice.id()).orElseThrow().payments().size());
+
+        assertThrows(ValidationException.class, () -> ctx.receipts.recordInvoicePayment(invoice.id(),
+                new BigDecimal("61.00"), LocalDate.of(2026, 11, 22), "Cash", "", UUID.randomUUID()));
+        Receipt reducedInvoice = new Receipt(invoice.id(), invoice.receiptNo(), invoice.date(), invoice.type(),
+                invoice.supplierId(), invoice.projectId(),
+                List.of(new ReceiptItem("Service", BigDecimal.ONE, new BigDecimal("30.00"))),
+                invoice.discount(), invoice.vat(), invoice.additionalCharges(), invoice.attachments(),
+                invoice.encodedBy(), invoice.createdAt(), invoice.modifiedAt(), invoice.companyId(), invoice.notes(),
+                invoice.paymentMethod(), invoice.ewtRate(), invoice.classification(),
+                invoice.supplierTaxClassification());
+        assertThrows(ValidationException.class, () -> ctx.receipts.save(reducedInvoice));
+        Receipt changedType = new Receipt(invoice.id(), invoice.receiptNo(), invoice.date(), ReceiptType.OFFICIAL_RECEIPT,
+                invoice.supplierId(), invoice.projectId(), invoice.items(), invoice.discount(), invoice.vat(),
+                invoice.additionalCharges(), invoice.attachments(), invoice.encodedBy(), invoice.createdAt(),
+                invoice.modifiedAt(), invoice.companyId(), invoice.notes(), invoice.paymentMethod(), invoice.ewtRate(),
+                invoice.classification(), invoice.supplierTaxClassification());
+        assertThrows(ValidationException.class, () -> ctx.receipts.save(changedType));
+
+        Receipt editedInvoice = new Receipt(invoice.id(), invoice.receiptNo(), invoice.date(), invoice.type(),
+                invoice.supplierId(), invoice.projectId(), invoice.items(), invoice.discount(), invoice.vat(),
+                invoice.additionalCharges(), invoice.attachments(), invoice.encodedBy(), invoice.createdAt(),
+                invoice.modifiedAt(), invoice.companyId(), "Updated note", invoice.paymentMethod(), invoice.ewtRate(),
+                invoice.classification(), invoice.supplierTaxClassification());
+        ctx.receipts.save(editedInvoice);
+
+        AppContext reopened = adminContext(dir);
+        Receipt stored = reopened.receipts.find(invoice.id()).orElseThrow();
+        assertEquals(1, stored.payments().size());
+        assertEquals(new BigDecimal("40.00"), stored.payments().get(0).amount());
+        assertEquals("Mobile wallet", stored.payments().get(0).otherMethod());
+        assertEquals(reopened.auth.current().id(), stored.payments().get(0).recordedBy());
+        reopened.receipts.updateInvoicePayment(invoice.id(), payment.id(), new BigDecimal("35.00"),
+                LocalDate.of(2026, 11, 23), "Other", "Updated mobile wallet", "BANK-2");
+        assertEquals(new BigDecimal("35.00"),
+                reopened.receipts.find(invoice.id()).orElseThrow().payments().get(0).amount());
+        assertEquals("Updated mobile wallet",
+                reopened.receipts.find(invoice.id()).orElseThrow().payments().get(0).otherMethod());
+        assertEquals(LocalDate.of(2026, 11, 23),
+                reopened.receipts.find(invoice.id()).orElseThrow().payments().get(0).paymentDate());
+        reopened.receipts.deleteInvoicePayment(invoice.id(), payment.id());
+        assertTrue(reopened.receipts.find(invoice.id()).orElseThrow().payments().isEmpty());
     }
 
     @Test

@@ -26,7 +26,22 @@ describe('Dashboard analytics', () => {
         expenses: '167.00',
         profit: '133.00',
         cashFlow: '70.00',
+        ewt: '14.00',
+        invoiceTotal: '500.00',
+        invoicePaid: '200.00',
+        invoiceOutstanding: '300.00',
+        unpaidInvoices: 0,
+        partiallyPaidInvoices: 1,
+        paidInvoices: 1,
       }],
+      invoices: {
+        totalInvoiced: '500.00',
+        totalPaid: '200.00',
+        outstandingBalance: '300.00',
+        unpaidInvoices: 0,
+        partiallyPaidInvoices: 1,
+        paidInvoices: 1,
+      },
       cashFlowAvailable: true,
       expenseBreakdown: [{ name: 'Official Receipt', amount: '167.00' }],
       projectMetrics: [{
@@ -46,5 +61,11 @@ describe('Dashboard analytics', () => {
     expect(screen.queryByText('No cash-flow records.')).not.toBeInTheDocument();
     expect(screen.queryByText('No project cost records.')).not.toBeInTheDocument();
     expect(screen.queryByText('No project progress records.')).not.toBeInTheDocument();
+    expect(await screen.findByText('Accumulated EWT')).toBeInTheDocument();
+    expect(screen.getByText('Invoices')).toBeInTheDocument();
+    expect(screen.getByText('Total Invoiced')).toBeInTheDocument();
+    expect(screen.getByText('Partially Paid Invoices')).toBeInTheDocument();
+    const ewtPanel = screen.getByRole('heading', { name: 'Accumulated EWT' }).closest('section');
+    expect(ewtPanel?.nextElementSibling).toBe(screen.getByRole('heading', { name: 'Invoices' }).closest('section'));
   });
 });

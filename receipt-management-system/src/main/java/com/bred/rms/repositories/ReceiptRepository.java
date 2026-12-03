@@ -1,7 +1,10 @@
 package com.bred.rms.repositories;
 
 import com.bred.rms.models.Receipt;
+import com.bred.rms.models.InvoicePayment;
 
+import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -14,6 +17,34 @@ public interface ReceiptRepository {
 
     /** Inserts or updates (by id) atomically with items and attachment rows; returns the stored receipt. */
     Receipt save(Receipt receipt);
+
+    /** Records a payment only when the latest invoice balance can accommodate it. */
+    default InvoicePayment recordInvoicePayment(UUID receiptId, BigDecimal amount, LocalDate paymentDate,
+                                                String paymentMethod, String otherMethod, String reference, UUID requestKey) {
+        throw new RepositoryException("Invoice payments are not supported by this repository.", false);
+    }
+
+    default InvoicePayment recordInvoicePayment(UUID receiptId, BigDecimal amount, LocalDate paymentDate,
+                                                String paymentMethod, String reference, UUID requestKey) {
+        return recordInvoicePayment(receiptId, amount, paymentDate, paymentMethod, "", reference, requestKey);
+    }
+
+    /** Updates an existing payment; implementations must revalidate the invoice balance atomically. */
+    default InvoicePayment updateInvoicePayment(UUID receiptId, UUID paymentId, BigDecimal amount,
+                                                LocalDate paymentDate, String paymentMethod, String otherMethod,
+                                                String reference) {
+        throw new RepositoryException("Invoice payment changes are not supported by this repository.", false);
+    }
+
+    default InvoicePayment updateInvoicePayment(UUID receiptId, UUID paymentId, BigDecimal amount,
+                                                LocalDate paymentDate, String paymentMethod, String reference) {
+        return updateInvoicePayment(receiptId, paymentId, amount, paymentDate, paymentMethod, "", reference);
+    }
+
+    /** Deletes an existing payment after the caller has confirmed the change. */
+    default void deleteInvoicePayment(UUID receiptId, UUID paymentId) {
+        throw new RepositoryException("Invoice payment changes are not supported by this repository.", false);
+    }
 
     /**
      * Creates a new AI-imported receipt through a server-side administrator/company authorization gate.

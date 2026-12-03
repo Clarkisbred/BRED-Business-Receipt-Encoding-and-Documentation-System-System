@@ -105,6 +105,7 @@ export async function loadMapTile(
 export async function saveModuleRecord(
   module: ModuleKey,
   action: 'save' | 'delete' | 'send' | 'ask' | 'report' | 'publish-release' | 'send-password-reset'
+    | 'invoice-payment-record' | 'invoice-payment-update' | 'invoice-payment-delete'
     | 'create-billing' | 'amend-billing' | 'save-billing-configuration' | 'decide-billing-adjustment'
     | 'decide-billing' | 'reverse-billing' | 'attach-billing-documents'
     | 'record-billing-payment' | 'refund-billing-payment' | 'record-withholding-remittance'

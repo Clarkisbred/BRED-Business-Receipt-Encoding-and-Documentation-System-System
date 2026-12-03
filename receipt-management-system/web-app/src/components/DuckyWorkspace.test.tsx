@@ -42,7 +42,7 @@ describe('DuckyWorkspace', () => {
     });
     fireEvent.click(screen.getByRole('button', { name: 'Send' }));
 
-    expect(await screen.findByText('Budget is $100.')).toBeInTheDocument();
+    expect(await screen.findByText('Budget is $100.', { selector: '.ducky-markdown p' })).toBeInTheDocument();
     expect(screen.getByRole('img', { name: 'BRED User profile' })).toHaveTextContent('BU');
     expect(saveModuleRecord).toHaveBeenLastCalledWith('DUCKY', 'ask', {
       question: 'What is my budget?',
@@ -75,5 +75,26 @@ describe('DuckyWorkspace', () => {
     expect(await screen.findByText('AI provider unavailable.')).toBeInTheDocument();
     expect(screen.getByRole('textbox', { name: 'Message Ducky' })).toHaveValue('Help me plan this project.');
     expect(within(screen.getByRole('log')).queryByText('Help me plan this project.')).not.toBeInTheDocument();
+  });
+
+  it('shows an animated thinking status and types formatted assistant responses', async () => {
+    let resolveAnswer!: (page: ModulePageData) => void;
+    saveModuleRecord.mockReturnValueOnce(new Promise<ModulePageData>((resolve) => {
+      resolveAnswer = resolve;
+    }));
+    render(<DuckyWorkspace active userId="user-1" userName="BRED User" userEmail="user@example.test" />);
+
+    fireEvent.change(screen.getByRole('textbox', { name: 'Message Ducky' }), {
+      target: { value: 'Explain the budget.' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+
+    expect(await screen.findByRole('status', { name: 'Ducky is thinking' })).toBeInTheDocument();
+    expect(document.querySelectorAll('.ducky-thinking-dots i')).toHaveLength(3);
+
+    resolveAnswer(answerPage('**Budget** is $100.'));
+
+    expect(await screen.findByText('Budget', { selector: 'strong' })).toBeInTheDocument();
+    expect(await screen.findByText('**Budget** is $100.')).toBeInTheDocument();
   });
 });

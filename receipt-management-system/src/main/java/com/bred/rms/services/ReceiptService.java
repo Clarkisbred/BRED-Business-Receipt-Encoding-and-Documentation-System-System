@@ -1,6 +1,7 @@
 package com.bred.rms.services;
 
 import com.bred.rms.models.Attachment;
+import com.bred.rms.models.InvoicePayment;
 import com.bred.rms.models.Project;
 import com.bred.rms.models.Receipt;
 import com.bred.rms.models.ReceiptItem;
@@ -15,6 +16,7 @@ import com.bred.rms.repositories.ReceiptRepository;
 import com.bred.rms.repositories.SupplierRepository;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
@@ -147,6 +149,34 @@ public final class ReceiptService {
     }
 
     public Optional<Receipt> find(UUID id) { return receipts.findById(id); }
+
+    public InvoicePayment recordInvoicePayment(UUID receiptId, BigDecimal amount, LocalDate paymentDate,
+                                               String paymentMethod, String otherMethod, String reference, UUID requestKey) {
+        Guard.requireSignedIn(who);
+        return receipts.recordInvoicePayment(receiptId, amount, paymentDate, paymentMethod, otherMethod, reference, requestKey);
+    }
+
+    public InvoicePayment recordInvoicePayment(UUID receiptId, BigDecimal amount, LocalDate paymentDate,
+                                               String paymentMethod, String reference, UUID requestKey) {
+        return recordInvoicePayment(receiptId, amount, paymentDate, paymentMethod, "", reference, requestKey);
+    }
+
+    public InvoicePayment updateInvoicePayment(UUID receiptId, UUID paymentId, BigDecimal amount,
+                                               LocalDate paymentDate, String paymentMethod, String otherMethod,
+                                               String reference) {
+        Guard.requireAdmin(who, "Only administrators can edit invoice payments.");
+        return receipts.updateInvoicePayment(receiptId, paymentId, amount, paymentDate, paymentMethod, otherMethod, reference);
+    }
+
+    public InvoicePayment updateInvoicePayment(UUID receiptId, UUID paymentId, BigDecimal amount,
+                                               LocalDate paymentDate, String paymentMethod, String reference) {
+        return updateInvoicePayment(receiptId, paymentId, amount, paymentDate, paymentMethod, "", reference);
+    }
+
+    public void deleteInvoicePayment(UUID receiptId, UUID paymentId) {
+        Guard.requireAdmin(who, "Only administrators can delete invoice payments.");
+        receipts.deleteInvoicePayment(receiptId, paymentId);
+    }
 
     /** Returns matching receipts, newest date first. */
     public List<Receipt> search(ReceiptQuery q) {

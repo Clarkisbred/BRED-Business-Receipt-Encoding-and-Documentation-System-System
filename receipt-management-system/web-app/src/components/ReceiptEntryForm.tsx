@@ -1,17 +1,20 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { ChevronDown, Plus, X } from 'lucide-react';
 import Decimal from 'decimal.js';
 import { loadModulePage, saveModuleRecord, type ModulePageData, type ModuleRecord } from '../api/modules';
 import { formatPhilippineTin } from '../utils/tin';
 import { ModuleSelect } from './ModuleSelect';
+import { InvoicePaymentPanel } from './InvoicePaymentPanel';
 
 interface ReceiptEntryFormProps {
   data: ModulePageData;
   saving: boolean;
   receipt?: ModuleRecord;
+  invoiceMode?: boolean;
   onSavingChange: (saving: boolean) => void;
   onCancel: () => void;
   onSaved: (data: ModulePageData) => void;
+  onPaymentChanged: (data: ModulePageData) => void;
 }
 
 function valueText(value: unknown, fallback = ''): string {
@@ -70,6 +73,17 @@ interface ExistingAttachment {
 
 const units = ['pc', 'quarter', 'kg', 'g', 'lb', 'L', 'mL', 'm', 'cm', 'box', 'bag', 'sack', 'set', 'roll'];
 const MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024;
+const INVOICE_PAYMENT_METHODS = [
+  'Cash',
+  'Bank Transfer',
+  'Check',
+  "Manager's Check",
+  'Credit Card',
+  'Debit Card',
+  'E-Wallet',
+  'Over-the-Counter',
+  'Other',
+];
 const MAX_TOTAL_ATTACHMENT_BYTES = 10 * 1024 * 1024;
 
 function todayValue(): string {
@@ -100,11 +114,15 @@ function fileAsBase64(file: File): Promise<string> {
   });
 }
 
-export function ReceiptEntryForm({ data, saving, receipt, onSavingChange, onCancel, onSaved }: ReceiptEntryFormProps) {
+export function ReceiptEntryForm({
+  data, saving, receipt, onSavingChange, onCancel, onSaved, onPaymentChanged,
+  invoiceMode = false,
+}: ReceiptEntryFormProps) {
   const [page, setPage] = useState(data);
   const [receiptNo, setReceiptNo] = useState(() => valueText(receipt?.values.receiptNo));
   const [date, setDate] = useState(() => valueText(receipt?.values.date, todayValue()));
-  const [type, setType] = useState(() => valueText(receipt?.values.typeValue, 'official_receipt'));
+  const [type, setType] = useState(() => valueText(receipt?.values.typeValue,
+    invoiceMode ? 'sales_invoice' : 'official_receipt'));
   const [supplierId, setSupplierId] = useState(() => valueText(receipt?.values.supplierId));
   const [supplierTaxClassification, setSupplierTaxClassification] = useState(
     () => valueText(receipt?.values.supplierTaxClassification, 'UNCLASSIFIED').toLocaleUpperCase(),
@@ -122,6 +140,13 @@ export function ReceiptEntryForm({ data, saving, receipt, onSavingChange, onCanc
   const [vatAuto, setVatAuto] = useState(!receipt);
   const [additionalCharges, setAdditionalCharges] = useState(() => valueText(receipt?.values.additionalChargesValue, '0'));
   const [ewtRate, setEwtRate] = useState(() => valueText(receipt?.values.ewtRate, '0'));
+  const [initialPaymentAmount, setInitialPaymentAmount] = useState('');
+  const [initialPaymentDate, setInitialPaymentDate] = useState(todayValue());
+  const [initialPaymentMethod, setInitialPaymentMethod] = useState('Cash');
+  const [initialPaymentOtherMethod, setInitialPaymentOtherMethod] = useState('');
+  const [initialPaymentReference, setInitialPaymentReference] = useState('');
+  const [savedInvoiceId, setSavedInvoiceId] = useState<string | null>(null);
+  const initialPaymentRequestKey = useRef<string | null>(null);
   const [items, setItems] = useState<ReceiptLine[]>(() => receiptItems(receipt));
   const [existingAttachments, setExistingAttachments] = useState<ExistingAttachment[]>(() => receiptAttachments(receipt));
   const [files, setFiles] = useState<File[]>([]);
@@ -166,6 +191,13 @@ export function ReceiptEntryForm({ data, saving, receipt, onSavingChange, onCanc
   const ewtAmount = ewtBase.mul(ewtPercent).div(100)
     .toDecimalPlaces(2, Decimal.ROUND_HALF_UP);
   const netTotal = grandTotal.minus(ewtAmount).toDecimalPlaces(2, Decimal.ROUND_HALF_UP);
+  const isInvoice = type === 'sales_invoice' || type === 'cash_invoice';
+  const isNewInvoice = !receipt && isInvoice;
+  const initialPayment = amount(initialPaymentAmount);
+  const previewBalance = Decimal.max(netTotal.minus(initialPayment), 0);
+  const previewStatus = initialPayment.greaterThanOrEqualTo(netTotal) && netTotal.greaterThan(0)
+    ? 'Paid'
+    : initialPayment.greaterThan(0) ? 'Partially Paid' : 'Unpaid';
 
   useEffect(() => {
     if (vatAuto) setVat(calculatedVat.toFixed(2));
@@ -267,6 +299,25 @@ export function ReceiptEntryForm({ data, saving, receipt, onSavingChange, onCanc
       setError('EWT percentage must be from 0 to 100.');
       return;
     }
+    if (isNewInvoice && (initialPayment.lessThan(0) || initialPayment.greaterThan(netTotal)
+      || initialPayment.decimalPlaces() > 2)) {
+      setError('Amount paid must be zero or less than or equal to the invoice Net Payable.');
+      return;
+    }
+    if (isNewInvoice && initialPayment.greaterThan(0) && !initialPaymentDate) {
+      setError('Payment date is required when entering an amount paid.');
+      return;
+    }
+    if (isNewInvoice && initialPayment.greaterThan(0)
+      && !INVOICE_PAYMENT_METHODS.includes(initialPaymentMethod)) {
+      setError('Choose a valid payment method.');
+      return;
+    }
+    if (isNewInvoice && initialPayment.greaterThan(0) && initialPaymentMethod === 'Other'
+      && (!initialPaymentOtherMethod.trim() || initialPaymentOtherMethod.trim().length > 100)) {
+      setError('Enter an Other payment method (up to 100 characters).');
+      return;
+    }
     if (vatBlocked && amount(vat).greaterThan(0)) {
       setError('VAT cannot be recorded for a Non-VAT or VAT-exempt supplier.');
       return;
@@ -299,10 +350,39 @@ export function ReceiptEntryForm({ data, saving, receipt, onSavingChange, onCanc
         })),
         attachments,
         existingAttachmentPaths: existingAttachments.map((attachment) => attachment.storagePath),
-      }, receipt?.id);
-      onSaved(updated);
+      }, savedInvoiceId ?? receipt?.id);
+      if (isNewInvoice && initialPayment.greaterThan(0)) {
+        const savedInvoice = updated.rows.find((row) => (
+          valueText(row.values.receiptNo) === receiptNo.trim()
+          && valueText(row.values.supplierId) === supplierId
+          && valueText(row.values.typeValue) === type
+        ));
+        const invoiceId = savedInvoiceId ?? savedInvoice?.id;
+        if (!invoiceId) {
+          setError('The invoice was saved, but BRED could not find it to record the initial payment. Open the invoice and record the payment from its details.');
+          return;
+        }
+        setSavedInvoiceId(invoiceId);
+        const requestKey = initialPaymentRequestKey.current ?? crypto.randomUUID();
+        initialPaymentRequestKey.current = requestKey;
+        const updatedWithPayment = await saveModuleRecord('RECEIPTS', 'invoice-payment-record', {
+          amount: initialPayment.toFixed(2),
+          paymentMethod: initialPaymentMethod,
+          otherMethod: initialPaymentMethod === 'Other' ? initialPaymentOtherMethod.trim() : '',
+          paymentDate: initialPaymentDate,
+          reference: initialPaymentReference,
+          requestKey,
+        }, invoiceId);
+        onSaved(updatedWithPayment);
+      } else {
+        onSaved(updated);
+      }
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : 'BRED could not save this receipt.');
+      setError(reason instanceof Error
+        ? savedInvoiceId
+          ? `The invoice is saved, but its initial payment could not be confirmed: ${reason.message} Retry to safely confirm it.`
+          : reason.message
+        : 'BRED could not save this receipt.');
     } finally {
       onSavingChange(false);
     }
@@ -535,7 +615,7 @@ export function ReceiptEntryForm({ data, saving, receipt, onSavingChange, onCanc
           <section className="receipt-totals" aria-label="Receipt totals">
             <label className="module-field"><span>Discount (₱)</span><input type="number" min="0" step="0.01" value={discount} onChange={(event) => setDiscount(event.target.value)} disabled={saving} /></label>
             <label className="module-field"><span>Input VAT (₱)</span><input type="number" min="0" step="0.01" value={vat} onChange={(event) => { setVatAuto(false); setVat(event.target.value); }} disabled={saving || vatBlocked} /></label>
-            <button className="button button-secondary receipt-vat-recompute" type="button" onClick={() => setVatAuto(true)} disabled={saving || vatBlocked}>Recompute VAT at 12%</button>
+            <button className="button button-secondary receipt-vat-recompute" type="button" onClick={() => setVatAuto(true)} disabled={saving || vatBlocked}>Recompute 12%</button>
             <label className="module-field"><span>Additional charges (₱)</span><input type="number" min="0" step="0.01" value={additionalCharges} onChange={(event) => setAdditionalCharges(event.target.value)} disabled={saving} /></label>
             <div className="receipt-ewt-control">
               <span>EWT</span>
@@ -559,6 +639,72 @@ export function ReceiptEntryForm({ data, saving, receipt, onSavingChange, onCanc
           <span>Personal notes</span>
           <textarea rows={3} maxLength={2000} value={notes} onChange={(event) => setNotes(event.target.value)} disabled={saving} />
         </label>
+        {isNewInvoice && (
+          <section className="invoice-payment-panel receipt-payment-preview" aria-label="Payment Information">
+            <div className="invoice-payment-heading">
+              <div>
+                <h4>Payment Information</h4>
+                <span className={`module-state-pill is-${previewStatus === 'Paid' ? 'success' : 'warning'}`}>{previewStatus}</span>
+              </div>
+            </div>
+            <div className="receipt-payment-inputs">
+              <label className="module-field">
+                <span>Amount paid (optional, ₱)</span>
+                <input aria-label="Initial amount paid" type="number" min="0" max={netTotal.toFixed(2)}
+                  step="0.01" value={initialPaymentAmount}
+                  onChange={(event) => setInitialPaymentAmount(event.target.value)}
+                  disabled={saving || savedInvoiceId !== null} />
+              </label>
+              <label className="module-field">
+                <span>Payment method</span>
+                <ModuleSelect aria-label="Initial payment method" value={initialPaymentMethod}
+                  onChange={(event) => setInitialPaymentMethod(event.target.value)}
+                  disabled={saving || savedInvoiceId !== null || !initialPayment.greaterThan(0)}>
+                  {INVOICE_PAYMENT_METHODS.map((method) => <option key={method} value={method}>{method}</option>)}
+                </ModuleSelect>
+              </label>
+              {initialPayment.greaterThan(0) && initialPaymentMethod === 'Other' && (
+                <label className="module-field">
+                  <span>Other payment method</span>
+                  <input aria-label="Initial other payment method" maxLength={100} required
+                    value={initialPaymentOtherMethod}
+                    onChange={(event) => setInitialPaymentOtherMethod(event.target.value)}
+                    disabled={saving || savedInvoiceId !== null} />
+                </label>
+              )}
+              <label className="module-field">
+                <span>Payment date</span>
+                <input aria-label="Initial payment date" type="date" value={initialPaymentDate}
+                  onChange={(event) => setInitialPaymentDate(event.target.value)}
+                  disabled={saving || savedInvoiceId !== null || !initialPayment.greaterThan(0)} />
+              </label>
+              <label className="module-field">
+                <span>Payment reference (optional)</span>
+                <input aria-label="Initial payment reference" maxLength={200} value={initialPaymentReference}
+                  onChange={(event) => setInitialPaymentReference(event.target.value)}
+                  disabled={saving || savedInvoiceId !== null || !initialPayment.greaterThan(0)} />
+              </label>
+            </div>
+            <dl className="invoice-payment-totals">
+              <div><dt>Net Payable</dt><dd>{pesos(netTotal)}</dd></div>
+              <div><dt>Total Paid</dt><dd>{pesos(initialPayment)}</dd></div>
+              <div><dt>Remaining Balance</dt><dd>{pesos(previewBalance)}</dd></div>
+            </dl>
+            <p className="receipt-payment-preview-note">
+              Any amount paid is saved as an actual payment record with this invoice. Leave it at zero to record payment later.
+            </p>
+          </section>
+        )}
+        {receipt && ['sales_invoice', 'cash_invoice'].includes(valueText(receipt.values.typeValue)) && (
+          <div className="module-field-wide">
+            <InvoicePaymentPanel
+              invoice={receipt}
+              canRecord={data.canEdit}
+              canManage={receipt.values.canManagePayments === true}
+              onChanged={onPaymentChanged}
+            />
+          </div>
+        )}
         {error && <p className="form-message receipt-entry-error" role="alert">{error}</p>}
         <div className="module-form-actions">
           <button className="button button-secondary" type="button" onClick={onCancel} disabled={saving}>Cancel</button>

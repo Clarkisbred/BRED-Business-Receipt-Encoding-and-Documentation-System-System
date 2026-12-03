@@ -41,8 +41,21 @@ and Maven on the computer that runs the app.
    29. `029_quality_safety_closeout.sql`: NCR, corrective actions, punch list, handover and closeout checklist
    30. `030_report_documents.sql`: report run and generated-document metadata
    31. `031_construction_audit_offline.sql`: construction audit trail and offline queue safeguards
-   27. `027_equipment_operations.sql`: allocations, usage, fuel, maintenance, downtime and approved cost postings
-   25. `025_procurement_inventory.sql`: requisitions, purchase orders, goods receipts and stock movements
+   32. `032_construction_relationship_company_scope.sql`: construction relationship company scoping
+   33. `033_billing_vat_receivable_controls.sql`: billing VAT and receivable controls
+   34. `034_t004_tax_petty_cash_labor_safety_controls.sql`: tax, petty-cash, labor, and safety controls
+   35. `035_boq_cost_variance_dashboard.sql`: BOQ cost-variance dashboard foundations
+   36. `036_tax_calendar_billing_aging.sql`: tax calendar and billing-aging foundations
+   37. `037_salary_receipt_type.sql`: salary receipt type support
+   38. `038_receipt_panel_details.sql`: receipt details, notes, payment type, EWT, and line units
+   39. `039_receipt_classification.sql`: uppercase receipt categories
+   40. `040_individual_construction_billing.sql`: individual construction billing
+   41. `041_billing_amendments_refunds.sql`: billing amendments and refunds
+   42. `042_project_revised_contract_amount.sql`: revised project contract amounts
+   43. `043_billing_withholding_snapshot.sql`: billing withholding snapshots
+   44. `044_royalties_company_scoped_management.sql`: company-scoped royalty management
+   45. `045_invoice_payments.sql`: invoice payment records, balance safeguards, and RPC mutations
+   46. `046_invoice_payment_methods.sql`: supported invoice payment methods and custom Other descriptions
 
    Migration 008 creates a `Legacy Company` only when needed and assigns previously unscoped records and profiles to it.
    Existing companies are retained. The Creator can see all companies; Admins and Encoders are restricted to their own.
@@ -58,8 +71,10 @@ and Maven on the computer that runs the app.
    Migration 015 creates the shared Ducky model configuration. Apply it before deploying the `ducky-ai` function.
    Migration 017 creates storage for non-sensitive Ducky memory summaries; clients cannot access the table directly.
    For an existing Supabase project, apply any unapplied migrations in numeric order through
-   `039_receipt_classification.sql`. Migration 038 adds receipt notes, payment type, EWT percentage, and line-item units.
-   Migration 039 stores uppercase receipt categories.
+   `046_invoice_payment_methods.sql`. Migration 038 adds receipt notes, payment type, EWT percentage, and line-item units.
+   Migration 039 stores uppercase receipt categories. Migration 045 adds persistent invoice payment records,
+   balance and idempotency safeguards, payment RPC mutations, and payment audit activity. Migration 046 expands
+   invoice payment methods and persists a custom description when Other is selected.
 
    The updater expects a stable GitHub release asset named `BRED-Setup-<version>.msi` (for example, tag `v1.2.3`
    uses `BRED-Setup-1.2.3.msi`). BRED stages downloads in a per-user update directory. If GitHub supplies an asset

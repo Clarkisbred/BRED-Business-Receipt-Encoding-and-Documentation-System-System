@@ -2,6 +2,7 @@ package com.bred.rms.repositories.supabase;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.bred.rms.models.Attachment;
+import com.bred.rms.models.InvoicePayment;
 import com.bred.rms.models.Receipt;
 import com.bred.rms.models.ReceiptItem;
 import com.bred.rms.models.ReceiptType;
@@ -17,11 +18,13 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.UUID;
 
 /** Receipts over PostgREST; writes go through the save_receipt / delete_receipt RPCs. */
 public final class SupabaseReceiptRepository implements ReceiptRepository {
-    private static final String SELECT = "select=*,receipt_items(*),receipt_attachments(*)";
+    private static final String SELECT = "select=*,receipt_items(*),receipt_attachments(*),invoice_payments(*)";
     private final RestClient rest;
 
     public SupabaseReceiptRepository(RestClient rest) { this.rest = rest; }
@@ -43,6 +46,56 @@ public final class SupabaseReceiptRepository implements ReceiptRepository {
 
     @Override public Receipt save(Receipt r) {
         return saveUsingRpc(r, "save_receipt");
+    }
+
+    @Override public InvoicePayment recordInvoicePayment(UUID receiptId, BigDecimal amount, LocalDate paymentDate,
+                                                         String paymentMethod, String otherMethod, String reference, UUID requestKey) {
+        Map<String, Object> input = new LinkedHashMap<>();
+        input.put("p_receipt_id", receiptId.toString());
+        input.put("p_amount", amount);
+        input.put("p_payment_date", paymentDate.toString());
+        input.put("p_payment_method", paymentMethod);
+        input.put("p_other_method", otherMethod == null ? "" : otherMethod);
+        input.put("p_reference", reference == null ? "" : reference);
+        input.put("p_request_key", requestKey.toString());
+        return invokePaymentRpc("record_invoice_payment", input);
+    }
+
+    @Override public InvoicePayment updateInvoicePayment(UUID receiptId, UUID paymentId, BigDecimal amount,
+                                                         LocalDate paymentDate, String paymentMethod, String otherMethod,
+                                                         String reference) {
+        Map<String, Object> input = new LinkedHashMap<>();
+        input.put("p_receipt_id", receiptId.toString());
+        input.put("p_payment_id", paymentId.toString());
+        input.put("p_amount", amount);
+        input.put("p_payment_date", paymentDate.toString());
+        input.put("p_payment_method", paymentMethod);
+        input.put("p_other_method", otherMethod == null ? "" : otherMethod);
+        input.put("p_reference", reference == null ? "" : reference);
+        return invokePaymentRpc("update_invoice_payment", input);
+    }
+
+    @Override public void deleteInvoicePayment(UUID receiptId, UUID paymentId) {
+        try {
+            rest.rpc("delete_invoice_payment", Map.of(
+                    "p_receipt_id", receiptId.toString(), "p_payment_id", paymentId.toString()));
+        } catch (SupabaseException e) {
+            throw SupabaseErrors.translate(e);
+        }
+    }
+
+    private InvoicePayment invokePaymentRpc(String function, Map<String, Object> input) {
+        try {
+            JsonNode result = rest.rpc(function, input);
+            UUID paymentId = UUID.fromString(result.asText());
+            JsonNode rows = rest.select("invoice_payments", "id=eq." + paymentId);
+            if (!rows.isArray() || rows.isEmpty()) {
+                throw new RepositoryException("Payment was saved but could not be read back.", false);
+            }
+            return mapPayment(rows.get(0));
+        } catch (SupabaseException e) {
+            throw SupabaseErrors.translate(e);
+        }
     }
 
     @Override public Receipt saveApprovedImport(Receipt r) {
@@ -136,6 +189,8 @@ public final class SupabaseReceiptRepository implements ReceiptRepository {
                 n.hasNonNull("unit") ? Json.text(n, "unit") : "pc", Json.decimal(n, "unit_price")));
         List<Attachment> atts = new ArrayList<>();
         for (JsonNode n : row.path("receipt_attachments")) atts.add(new Attachment(Json.text(n, "file_name"), Json.text(n, "storage_path")));
+        List<InvoicePayment> payments = new ArrayList<>();
+        for (JsonNode n : row.path("invoice_payments")) payments.add(mapPayment(n));
         return new Receipt(Json.uuid(row, "id"), Json.text(row, "receipt_no"), Json.date(row, "receipt_date"),
                 ReceiptType.fromDb(Json.text(row, "receipt_type")), Json.uuid(row, "supplier_id"), Json.uuid(row, "project_id"),
                 items, Json.decimal(row, "discount"), Json.decimal(row, "vat"), Json.decimal(row, "additional_charges"),
@@ -145,6 +200,14 @@ public final class SupabaseReceiptRepository implements ReceiptRepository {
                 Json.decimal(row, "ewt_rate"),
                 row.hasNonNull("classification") ? Json.text(row, "classification") : "Unclassified",
                 row.hasNonNull("supplier_tax_classification")
-                        ? Json.text(row, "supplier_tax_classification") : "UNCLASSIFIED");
+                        ? Json.text(row, "supplier_tax_classification") : "UNCLASSIFIED", payments);
+    }
+
+    private static InvoicePayment mapPayment(JsonNode row) {
+        return new InvoicePayment(Json.uuid(row, "id"), Json.uuid(row, "receipt_id"),
+                Json.decimal(row, "amount"), Json.date(row, "payment_date"),
+                Json.text(row, "payment_method"), Json.text(row, "reference"),
+                Json.uuid(row, "recorded_by"), Json.instant(row, "recorded_at"), Json.uuid(row, "request_key"),
+                row.path("other_method").asText(""));
     }
 }

@@ -9,6 +9,7 @@ import com.bred.rms.models.Attachment;
 import com.bred.rms.models.BugReport;
 import com.bred.rms.models.ChatMessage;
 import com.bred.rms.models.Company;
+import com.bred.rms.models.InvoicePayment;
 import com.bred.rms.models.Project;
 import com.bred.rms.models.Receipt;
 import com.bred.rms.models.ReceiptItem;
@@ -88,6 +89,14 @@ final class ReactWorkspaceService {
     }
 
     LocalApiServer.ModulePageData apply(Module module, String action, String id, JsonNode values) {
+        if (action.startsWith("invoice-payment-")) {
+            if (module != Module.RECEIPTS) {
+                throw new IllegalArgumentException("Invoice payments can only be changed from the Receipts workspace.");
+            }
+            JsonNode input = values == null || !values.isObject() ? null : values;
+            if (input == null) throw new IllegalArgumentException("The invoice payment request must be an object.");
+            return applyInvoicePayment(action, id, input);
+        }
         if ("send-password-reset".equals(action)) {
             if (module != Module.USERS) {
                 throw new IllegalArgumentException("Password reset emails can only be sent from Users.");
@@ -358,6 +367,21 @@ final class ReactWorkspaceService {
                         .collect(java.util.stream.Collectors.joining(", ")),
                 "attachments", receipt.attachments().stream().map(attachment -> Map.of(
                         "fileName", attachment.fileName(), "storagePath", attachment.storagePath())).toList(),
+                "payments", receipt.payments().stream().map(payment -> Map.of(
+                        "id", payment.id().toString(),
+                        "amount", money(payment.amount()),
+                        "paymentDate", payment.paymentDate().toString(),
+                        "paymentMethod", payment.paymentMethod(),
+                        "otherMethod", payment.otherMethod(),
+                        "reference", payment.reference(),
+                        "recordedBy", payment.recordedBy() == null ? "" : payment.recordedBy().toString(),
+                        "recordedAt", payment.recordedAt().toString())).toList(),
+                "totalPaid", money(receipt.payments().stream().map(InvoicePayment::amount)
+                        .reduce(BigDecimal.ZERO, BigDecimal::add)),
+                "outstandingBalance", money(receipt.netTotal().subtract(receipt.payments().stream()
+                        .map(InvoicePayment::amount).reduce(BigDecimal.ZERO, BigDecimal::add)).max(BigDecimal.ZERO)),
+                "paymentStatus", invoicePaymentStatus(receipt),
+                "canManagePayments", currentRole().canManageCompany(),
                 "total", money(receipt.grandTotal())))
                 .toList();
         return page(Module.RECEIPTS, "Receipts", "Search encoded receipts and add a receipt record.",
@@ -1130,11 +1154,27 @@ final class ReactWorkspaceService {
                     "label", total.label(), "count", total.receiptCount(), "amount", money(total.amount())));
         }
         List<Receipt> receipts = context.reports.receipts(null, null);
+        BigDecimal invoicePaid = BigDecimal.ZERO;
+        BigDecimal invoiceBalance = BigDecimal.ZERO;
+        for (Receipt receipt : receipts) {
+            if (!isInvoice(receipt) || receipt.netTotal().signum() <= 0) continue;
+            BigDecimal paid = receipt.payments().stream().map(InvoicePayment::amount)
+                    .reduce(BigDecimal.ZERO, BigDecimal::add);
+            BigDecimal balance = receipt.netTotal().subtract(paid).max(BigDecimal.ZERO);
+            invoicePaid = invoicePaid.add(paid);
+            invoiceBalance = invoiceBalance.add(balance);
+            rows.add(record("invoice-" + receipt.id(), "report", "Invoice payments",
+                    "label", receipt.receiptNo(), "count", receipt.payments().size(),
+                    "amount", money(paid), "paymentStatus", invoicePaymentStatus(receipt),
+                    "outstanding", money(balance)));
+        }
         BigDecimal total = receipts.stream().map(Receipt::grandTotal).reduce(BigDecimal.ZERO, BigDecimal::add);
         return page(Module.REPORTS, "Reports", "Review real receipt totals grouped by project and supplier.",
-                List.of(metric("Receipts", receipts.size()), metric("Receipt spend", money(total))),
+                List.of(metric("Receipts", receipts.size()), metric("Receipt spend", money(total)),
+                        metric("Invoice payments", money(invoicePaid)), metric("Invoice balance", money(invoiceBalance))),
                 List.of(column("report", "Report"), column("label", "Group"),
-                        column("count", "Receipts", true), column("amount", "Total", true)),
+                        column("count", "Receipts / payments", true), column("amount", "Total paid / spend", true),
+                        column("paymentStatus", "Invoice status"), column("outstanding", "Invoice balance", true)),
                 List.of(), rows, false, false, false, "", "", "save");
     }
 
@@ -1364,6 +1404,11 @@ final class ReactWorkspaceService {
                 previous == null ? null : previous.companyId(),
                 notes, paymentMethod, ewtRate, classification,
                 text(values, "supplierTaxClassification"));
+        if (previous != null && isInvoice(previous)
+                && previous.payments().stream().map(InvoicePayment::amount).reduce(BigDecimal.ZERO, BigDecimal::add)
+                        .compareTo(receipt.netTotal()) > 0) {
+            throw new IllegalArgumentException("Invoice details cannot reduce Net Payable below the amount already paid.");
+        }
         List<Attachment> retained = retainedReceiptAttachments(previous, values.path("existingAttachmentPaths"));
         List<Attachment> uploaded = uploadReceiptAttachments(receiptId, values.path("attachments"));
         Receipt saved;
@@ -1386,6 +1431,37 @@ final class ReactWorkspaceService {
                     + "Apply database migration 039_receipt_classification.sql, then retry the category change.");
         }
         return receipts();
+    }
+
+    private LocalApiServer.ModulePageData applyInvoicePayment(String action, String id, JsonNode values) {
+        UUID invoiceId = uuid(id, "Choose an invoice.");
+        UUID paymentId = optionalUuid(text(values, "paymentId"));
+        switch (action) {
+            case "invoice-payment-record" -> context.receipts.recordInvoicePayment(invoiceId,
+                    decimal(values, "amount"), LocalDate.parse(text(values, "paymentDate")),
+                    text(values, "paymentMethod"), text(values, "otherMethod"), text(values, "reference"),
+                    uuid(text(values, "requestKey"), "Refresh the payment form and try again."));
+            case "invoice-payment-update" -> context.receipts.updateInvoicePayment(invoiceId,
+                    uuid(paymentId == null ? "" : paymentId.toString(), "Choose a payment."),
+                    decimal(values, "amount"), LocalDate.parse(text(values, "paymentDate")),
+                    text(values, "paymentMethod"), text(values, "otherMethod"), text(values, "reference"));
+            case "invoice-payment-delete" -> context.receipts.deleteInvoicePayment(invoiceId,
+                    uuid(paymentId == null ? "" : paymentId.toString(), "Choose a payment."));
+            default -> throw new IllegalArgumentException("Choose a supported invoice payment action.");
+        }
+        return receipts();
+    }
+
+    private static boolean isInvoice(Receipt receipt) {
+        return receipt.type() == ReceiptType.SALES_INVOICE || receipt.type() == ReceiptType.CASH_INVOICE;
+    }
+
+    private static String invoicePaymentStatus(Receipt receipt) {
+        if (!isInvoice(receipt)) return "";
+        BigDecimal paid = receipt.payments().stream().map(InvoicePayment::amount)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        if (paid.signum() == 0) return "Unpaid";
+        return paid.compareTo(receipt.netTotal()) >= 0 ? "Paid" : "Partially Paid";
     }
 
     private static List<Attachment> retainedReceiptAttachments(Receipt previous, JsonNode requestedPaths) {

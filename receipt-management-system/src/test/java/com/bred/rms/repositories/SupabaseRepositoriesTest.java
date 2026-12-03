@@ -3,6 +3,7 @@ package com.bred.rms.repositories;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.bred.rms.models.ActivityEntry;
+import com.bred.rms.models.InvoicePayment;
 import com.bred.rms.models.Project;
 import com.bred.rms.models.Receipt;
 import com.bred.rms.models.ReceiptItem;
@@ -38,6 +39,7 @@ class SupabaseRepositoriesTest {
     private static final String SID = "bbbbbbbb-0000-0000-0000-000000000001";
     private static final String PID = "cccccccc-0000-0000-0000-000000000001";
     private static final String CID = "eeeeeeee-0000-0000-0000-000000000001";
+    private static final String PAYMENT_ID = "ffffffff-0000-0000-0000-000000000001";
 
     private static final String RECEIPT_JSON = """
             [{"id":"%s","receipt_no":"OR-100","receipt_date":"2026-11-05","receipt_type":"sales_invoice",
@@ -69,6 +71,37 @@ class SupabaseRepositoriesTest {
             assertEquals(Instant.parse("2026-11-05T01:02:03.123456Z"), r.createdAt());
             String q = env.fake.requests("GET", "/rest/v1/receipts").get(0).pathAndQuery();
             assertTrue(q.contains("receipt_items") && q.contains("receipt_attachments"), "query embeds children: " + q);
+        }
+    }
+
+    @Test
+    void recordingInvoicePaymentUsesRpcAndReadsBackTheAuditableRecord() throws Exception {
+        try (TestEnv env = new TestEnv()) {
+            env.fake.on("POST", "/rest/v1/rpc/record_invoice_payment", 200, "\"" + PAYMENT_ID + "\"");
+            env.fake.on("GET", "/rest/v1/invoice_payments", 200, """
+                    [{"id":"%s","receipt_id":"%s","amount":25.00,"payment_date":"2026-11-07",
+                      "payment_method":"Other","other_method":"Mobile wallet","reference":"REF-25","request_key":"99999999-0000-0000-0000-000000000001",
+                      "recorded_by":"dddddddd-0000-0000-0000-000000000001",
+                      "recorded_at":"2026-11-07T01:02:03Z"}]
+                    """.formatted(PAYMENT_ID, RID));
+            UUID requestKey = UUID.fromString("99999999-0000-0000-0000-000000000001");
+
+            InvoicePayment payment = new SupabaseReceiptRepository(env.rest).recordInvoicePayment(
+                    UUID.fromString(RID), new BigDecimal("25.00"), LocalDate.of(2026, 11, 7),
+                    "Other", "Mobile wallet", "REF-25", requestKey);
+
+            assertEquals(UUID.fromString(PAYMENT_ID), payment.id());
+            assertEquals(0, new BigDecimal("25.00").compareTo(payment.amount()));
+            assertEquals(UUID.fromString(RID), payment.receiptId());
+            assertEquals("Other", payment.paymentMethod());
+            assertEquals("Mobile wallet", payment.otherMethod());
+            assertEquals(UUID.fromString("dddddddd-0000-0000-0000-000000000001"), payment.recordedBy());
+            JsonNode input = M.readTree(env.fake.requests("POST", "/rest/v1/rpc/record_invoice_payment")
+                    .get(0).bodyString());
+            assertEquals(RID, input.get("p_receipt_id").asText());
+            assertEquals(0, new BigDecimal("25.00").compareTo(input.get("p_amount").decimalValue()));
+            assertEquals("Mobile wallet", input.get("p_other_method").asText());
+            assertEquals(requestKey.toString(), input.get("p_request_key").asText());
         }
     }
 

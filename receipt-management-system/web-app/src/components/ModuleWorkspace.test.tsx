@@ -233,6 +233,8 @@ const receiptCreationPage: ModulePageData = {
     { key: 'date', label: 'Receipt date', type: 'date', required: true },
     { key: 'type', label: 'Document type', type: 'select', required: true, options: [
       { label: 'Official receipt', value: 'official_receipt' },
+      { label: 'Sales Invoice', value: 'sales_invoice' },
+      { label: 'Cash Invoice', value: 'cash_invoice' },
     ] },
     { key: 'supplierId', label: 'Supplier', type: 'select', required: true, options: [
       { label: 'North Supply', value: 'supplier-1', description: 'TIN 123456789123456 · Davao City' },
@@ -534,6 +536,8 @@ describe('ModuleWorkspace', () => {
     const table = await screen.findByRole('table');
     const netPayableHeader = within(table).getByRole('columnheader', { name: 'Net Payable' });
     expect(netPayableHeader).toHaveClass('is-numeric');
+    expect(within(table).getByRole('columnheader', { name: 'Payment status' })).toHaveClass('receipt-payment-status-column');
+    expect(within(table).getByRole('columnheader', { name: 'Remaining balance' })).toHaveClass('receipt-remaining-balance-column');
     expect(within(table).getAllByRole('columnheader')[6]).toHaveTextContent('Category');
     expect(netPayableHeader).toBe(within(table).getAllByRole('columnheader')[7]);
     expect(within(table).getAllByRole('row')[1]?.querySelectorAll('td')[7]).toHaveClass('is-numeric');
@@ -553,6 +557,29 @@ describe('ModuleWorkspace', () => {
     expect(screen.getByRole('heading', { name: 'R-100' })).toBeInTheDocument();
     expect(screen.getByText('Cement')).toBeInTheDocument();
     expect(screen.getByText('scan.pdf')).toBeInTheDocument();
+  });
+
+  it('shows only invoice documents in the Invoices register view', async () => {
+    const invoiceRow = {
+      id: 'invoice-1',
+      values: {
+        receiptNo: 'INV-001',
+        type: 'Sales Invoice',
+        typeValue: 'sales_invoice',
+        date: '2026-03-12',
+        supplier: 'North Supply',
+        netTotal: '₱500.00',
+      },
+    };
+    loadModulePage.mockResolvedValueOnce({ ...receiptPage, rows: [...receiptPage.rows, invoiceRow] });
+    render(<ModuleWorkspace module="RECEIPTS" />);
+
+    await screen.findByRole('button', { name: 'View receipt R-100' });
+    fireEvent.click(screen.getByRole('tab', { name: 'Invoices' }));
+
+    expect(await screen.findByRole('button', { name: 'View receipt INV-001' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'View receipt R-100' })).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Invoice register' })).toBeInTheDocument();
   });
 
   it('deletes a receipt from its detail panel without an actions column', async () => {
@@ -661,6 +688,87 @@ describe('ModuleWorkspace', () => {
     expect(screen.getByRole('option', { name: 'FUEL' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('option', { name: 'FUEL' }));
     expect(screen.getByRole('combobox', { name: 'Category' })).toHaveValue('FUEL');
+  });
+
+  it('shows calculated Payment Information when a new document is changed to Sales Invoice', async () => {
+    loadModulePage.mockResolvedValueOnce(receiptCreationPage);
+    render(<ModuleWorkspace module="RECEIPTS" />);
+
+    await screen.findByText('Receipts');
+    fireEvent.click(screen.getByRole('button', { name: /New receipt/ }));
+    expect(screen.queryByRole('region', { name: 'Payment Information' })).not.toBeInTheDocument();
+
+    const typeSelect = screen.getByRole('combobox', { name: 'Document type' });
+    fireEvent.focus(typeSelect);
+    fireEvent.click(within(screen.getByRole('listbox')).getByRole('option', { name: 'Sales Invoice' }));
+
+    const paymentInformation = screen.getByRole('region', { name: 'Payment Information' });
+    expect(within(paymentInformation).getByText('Unpaid')).toBeInTheDocument();
+    expect(within(paymentInformation).getByText('Net Payable')).toBeInTheDocument();
+    expect(within(paymentInformation).getByText('Total Paid')).toBeInTheDocument();
+    expect(within(paymentInformation).getByText('Remaining Balance')).toBeInTheDocument();
+    expect(within(paymentInformation).getByText('Total Paid').parentElement).toHaveTextContent('₱0.00');
+    expect(within(paymentInformation).getByText('Remaining Balance').parentElement).toHaveTextContent('₱0.00');
+    expect(within(paymentInformation).getByText(/Any amount paid is saved as an actual payment record/)).toBeInTheDocument();
+  });
+
+  it('saves an entered initial invoice payment as a payment transaction', async () => {
+    const savedInvoicePage = {
+      ...receiptCreationPage,
+      rows: [{
+        id: 'invoice-new',
+        values: {
+          receiptNo: 'INV-300',
+          supplierId: 'supplier-1',
+          typeValue: 'sales_invoice',
+        },
+      }],
+    };
+    saveModuleRecord.mockReset()
+      .mockResolvedValueOnce(savedInvoicePage)
+      .mockResolvedValueOnce(receiptPage);
+    loadModulePage.mockResolvedValueOnce(receiptCreationPage);
+    render(<ModuleWorkspace module="RECEIPTS" />);
+
+    await screen.findByText('Receipts');
+    fireEvent.click(screen.getByRole('button', { name: /New receipt/ }));
+    fireEvent.change(screen.getByLabelText(/Receipt number/), { target: { value: 'INV-300' } });
+    const typeSelect = screen.getByRole('combobox', { name: 'Document type' });
+    fireEvent.focus(typeSelect);
+    fireEvent.click(within(screen.getByRole('listbox')).getByRole('option', { name: 'Sales Invoice' }));
+    fireEvent.focus(screen.getByRole('combobox', { name: 'Supplier' }));
+    fireEvent.click(within(screen.getByRole('listbox')).getByRole('option', { name: 'North Supply' }));
+    fireEvent.change(screen.getByRole('combobox', { name: 'Category' }), { target: { value: 'SERVICES' } });
+    fireEvent.change(screen.getByLabelText('Item 1 description'), { target: { value: 'Consulting' } });
+    fireEvent.change(screen.getByLabelText('Item 1 unit price'), { target: { value: '100' } });
+    fireEvent.change(screen.getByLabelText('Initial amount paid'), { target: { value: '25' } });
+    const paymentInformation = screen.getByRole('region', { name: 'Payment Information' });
+    expect(within(paymentInformation).getByText('Partially Paid')).toBeInTheDocument();
+    expect(within(paymentInformation).getByText('Total Paid').parentElement).toHaveTextContent('₱25.00');
+    expect(within(paymentInformation).getByText('Remaining Balance').parentElement).toHaveTextContent('₱75.00');
+    const initialMethodSelect = screen.getByRole('combobox', { name: 'Initial payment method' });
+    fireEvent.focus(initialMethodSelect);
+    const initialMethodControl = initialMethodSelect.parentElement;
+    if (!initialMethodControl) throw new Error('The initial payment method selector is unavailable.');
+    fireEvent.click(within(initialMethodControl).getByRole('option', { name: 'Other' }));
+    fireEvent.change(screen.getByLabelText('Initial other payment method'), { target: { value: 'Mobile wallet' } });
+    fireEvent.change(screen.getByLabelText('Initial payment date'), { target: { value: '2026-12-03' } });
+    fireEvent.change(screen.getByLabelText('Initial payment reference'), { target: { value: 'INIT-25' } });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Save receipt' }));
+
+    await waitFor(() => expect(saveModuleRecord).toHaveBeenCalledTimes(2));
+    expect(saveModuleRecord).toHaveBeenNthCalledWith(1, 'RECEIPTS', 'save',
+      expect.objectContaining({ receiptNo: 'INV-300', type: 'sales_invoice' }), undefined);
+    expect(saveModuleRecord).toHaveBeenNthCalledWith(2, 'RECEIPTS', 'invoice-payment-record',
+      expect.objectContaining({
+        amount: '25.00',
+        paymentMethod: 'Other',
+        otherMethod: 'Mobile wallet',
+        paymentDate: '2026-12-03',
+        reference: 'INIT-25',
+        requestKey: expect.any(String),
+      }), 'invoice-new');
   });
 
   it('edits receipt items and removes saved attachments', async () => {

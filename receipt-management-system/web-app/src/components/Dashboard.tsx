@@ -74,6 +74,21 @@ function EmptyState({ message }: { message: string }) {
   return <div className="chart-empty">{message}</div>;
 }
 
+type DashboardRangeRow = {
+  month: string;
+  revenue: number;
+  expenses: number;
+  profit: number;
+  cashFlow: number;
+  ewt: number;
+  invoiceTotal: number;
+  invoicePaid: number;
+  invoiceOutstanding: number;
+  unpaidInvoices: number;
+  partiallyPaidInvoices: number;
+  paidInvoices: number;
+};
+
 function aggregateRange(
   monthly: DashboardData['monthly'],
   view: RangeView,
@@ -84,33 +99,62 @@ function aggregateRange(
     expenses: number(row.expenses),
     profit: number(row.profit),
     cashFlow: number(row.cashFlow),
+    ewt: number(row.ewt),
+    invoiceTotal: number(row.invoiceTotal),
+    invoicePaid: number(row.invoicePaid),
+    invoiceOutstanding: number(row.invoiceOutstanding),
+    unpaidInvoices: number(row.unpaidInvoices),
+    partiallyPaidInvoices: number(row.partiallyPaidInvoices),
+    paidInvoices: number(row.paidInvoices),
   }));
   if (view === 'monthly') return rows;
 
   if (view === 'yearly') {
-    const map = new Map<string, { month: string; revenue: number; expenses: number; profit: number; cashFlow: number }>();
+    const map = new Map<string, DashboardRangeRow>();
     rows.forEach((row) => {
       const key = row.month.slice(0, 4);
-      const current = map.get(key) ?? { month: key, revenue: 0, expenses: 0, profit: 0, cashFlow: 0 };
+      const current = map.get(key) ?? {
+        month: key, revenue: 0, expenses: 0, profit: 0, cashFlow: 0, ewt: 0,
+        invoiceTotal: 0, invoicePaid: 0, invoiceOutstanding: 0,
+        unpaidInvoices: 0, partiallyPaidInvoices: 0, paidInvoices: 0,
+      };
       current.revenue += row.revenue;
       current.expenses += row.expenses;
       current.profit += row.profit;
       current.cashFlow += row.cashFlow;
+      current.ewt += row.ewt;
+      current.invoiceTotal += row.invoiceTotal;
+      current.invoicePaid += row.invoicePaid;
+      current.invoiceOutstanding += row.invoiceOutstanding;
+      current.unpaidInvoices += row.unpaidInvoices;
+      current.partiallyPaidInvoices += row.partiallyPaidInvoices;
+      current.paidInvoices += row.paidInvoices;
       map.set(key, current);
     });
     return Array.from(map.values());
   }
 
-  const map = new Map<string, { month: string; revenue: number; expenses: number; profit: number; cashFlow: number }>();
+  const map = new Map<string, DashboardRangeRow>();
   rows.forEach((row) => {
     const [year, month] = row.month.split('-').map(Number);
     const quarter = Math.floor(((month ?? 1) - 1) / 3) + 1;
     const key = `${year}-Q${quarter}`;
-    const current = map.get(key) ?? { month: key, revenue: 0, expenses: 0, profit: 0, cashFlow: 0 };
+    const current = map.get(key) ?? {
+      month: key, revenue: 0, expenses: 0, profit: 0, cashFlow: 0, ewt: 0,
+      invoiceTotal: 0, invoicePaid: 0, invoiceOutstanding: 0,
+      unpaidInvoices: 0, partiallyPaidInvoices: 0, paidInvoices: 0,
+    };
     current.revenue += row.revenue;
     current.expenses += row.expenses;
     current.profit += row.profit;
     current.cashFlow += row.cashFlow;
+    current.ewt += row.ewt;
+    current.invoiceTotal += row.invoiceTotal;
+    current.invoicePaid += row.invoicePaid;
+    current.invoiceOutstanding += row.invoiceOutstanding;
+    current.unpaidInvoices += row.unpaidInvoices;
+    current.partiallyPaidInvoices += row.partiallyPaidInvoices;
+    current.paidInvoices += row.paidInvoices;
     map.set(key, current);
   });
   return Array.from(map.values());
@@ -149,6 +193,20 @@ export function Dashboard() {
     actual: number(row.actual),
     progress: number(row.progress),
   }));
+  const invoiceSummary = data?.invoices;
+  const invoiceAmounts = rangeRows.map((row) => ({
+    name: row.month,
+    paid: row.invoicePaid,
+    outstanding: row.invoiceOutstanding,
+  })).filter((row) => row.paid !== 0 || row.outstanding !== 0);
+  const rangeInvoiceSummary = {
+    totalInvoiced: rangeRows.reduce((sum, row) => sum + row.invoiceTotal, 0),
+    totalPaid: rangeRows.reduce((sum, row) => sum + row.invoicePaid, 0),
+    outstandingBalance: rangeRows.reduce((sum, row) => sum + row.invoiceOutstanding, 0),
+    unpaidInvoices: rangeRows.reduce((sum, row) => sum + row.unpaidInvoices, 0),
+    partiallyPaidInvoices: rangeRows.reduce((sum, row) => sum + row.partiallyPaidInvoices, 0),
+    paidInvoices: rangeRows.reduce((sum, row) => sum + row.paidInvoices, 0),
+  };
 
   const stats = data ? [
     { label: 'Total Revenue', value: formatPeso(data.totalRevenue ?? 0) },
@@ -364,6 +422,61 @@ export function Dashboard() {
                     </BarChart>
                   </ResponsiveContainer>
                 </div>
+              )}
+            </section>
+
+            <section className="panel chart-panel">
+              <div className="panel-heading">
+                <div><h2>Accumulated EWT</h2><p>Withholding tax recorded on receipts across the selected period.</p></div>
+              </div>
+              {rangeRows.length === 0 ? <EmptyState message="No EWT records for this period." /> : (
+                <div className="chart-box">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart data={rangeRows}>
+                      <CartesianGrid stroke="var(--line)" strokeDasharray="3 3" vertical={false} />
+                      <XAxis dataKey="month" tick={{ fill: 'var(--muted)', fontSize: 11 }} />
+                      <YAxis tickFormatter={formatCompactPeso} tick={{ fill: 'var(--muted)', fontSize: 11 }} />
+                      <Tooltip content={<ChartTooltip />} />
+                      <Bar dataKey="ewt" name="Accumulated EWT" fill="var(--chart-3)" radius={[4, 4, 0, 0]} />
+                    </BarChart>
+                  </ResponsiveContainer>
+                </div>
+              )}
+            </section>
+
+            <section className="panel chart-panel">
+              <div className="panel-heading">
+                <div><h2>Invoices</h2><p>Collections by invoice date across the selected reporting range.</p></div>
+              </div>
+              {!invoiceSummary || (
+                rangeInvoiceSummary.totalInvoiced === 0
+                && rangeInvoiceSummary.unpaidInvoices === 0
+                && rangeInvoiceSummary.partiallyPaidInvoices === 0
+                && rangeInvoiceSummary.paidInvoices === 0
+              ) ? <EmptyState message="No Sales or Cash Invoices." /> : (
+                <>
+                  {invoiceAmounts.length === 0 ? <EmptyState message="No invoices in this reporting range." /> : <div className="chart-box">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <BarChart data={invoiceAmounts}>
+                        <CartesianGrid stroke="var(--line)" strokeDasharray="3 3" vertical={false} />
+                        <XAxis dataKey="name" tick={{ fill: 'var(--muted)', fontSize: 11 }} />
+                        <YAxis tickFormatter={formatCompactPeso} tick={{ fill: 'var(--muted)', fontSize: 11 }} />
+                        <Tooltip content={<ChartTooltip />} />
+                        <Legend />
+                        <Bar dataKey="paid" name="Paid Amount" stackId="invoice" fill="var(--chart-2)" />
+                        <Bar dataKey="outstanding" name="Outstanding Amount" stackId="invoice" fill="var(--chart-4)" radius={[4, 4, 0, 0]} />
+                      </BarChart>
+                    </ResponsiveContainer>
+                  </div>}
+                  <dl className="invoice-dashboard-summary">
+                    <div><dt>Total Invoiced</dt><dd>{formatPeso(rangeInvoiceSummary.totalInvoiced)}</dd></div>
+                    <div><dt>Total Paid</dt><dd>{formatPeso(rangeInvoiceSummary.totalPaid)}</dd></div>
+                    <div><dt>Outstanding Balance</dt><dd>{formatPeso(rangeInvoiceSummary.outstandingBalance)}</dd></div>
+                    <div><dt>Unpaid Invoices</dt><dd>{rangeInvoiceSummary.unpaidInvoices}</dd></div>
+                    <div><dt>Partially Paid Invoices</dt><dd>{rangeInvoiceSummary.partiallyPaidInvoices}</dd></div>
+                    <div><dt>Fully Paid Invoices</dt><dd>{rangeInvoiceSummary.paidInvoices}</dd></div>
+                  </dl>
+                </>
               )}
             </section>
 

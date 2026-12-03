@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { CircleAlert, Plus, Send, ShieldCheck } from 'lucide-react';
 import { saveModuleRecord } from '../api/modules';
 import { DuckyAvatar, ProfileAvatar } from './IdentityAvatar';
+import { DuckyMarkdown } from './DuckyMarkdown';
 
 interface DuckyWorkspaceProps {
   active: boolean;
@@ -64,8 +65,11 @@ export function DuckyWorkspace({ active, userId, userName, userEmail }: DuckyWor
   const [question, setQuestion] = useState('');
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [typing, setTyping] = useState<{ messageId: string; content: string } | null>(null);
+  const [announcedResponse, setAnnouncedResponse] = useState('');
   const transcriptRef = useRef<HTMLDivElement>(null);
   const previousUserId = useRef(userId);
+  const typingMessageId = typing?.messageId;
 
   useEffect(() => {
     if (previousUserId.current === userId) return;
@@ -75,7 +79,33 @@ export function DuckyWorkspace({ active, userId, userName, userEmail }: DuckyWor
     setActiveId(next.id);
     setQuestion('');
     setError(null);
+    setTyping(null);
+    setAnnouncedResponse('');
   }, [userId]);
+
+  useEffect(() => {
+    if (!typingMessageId) return;
+    const answer = conversations
+      .flatMap((conversation) => conversation.messages)
+      .find((message) => message.id === typingMessageId)?.content;
+    if (!answer) return;
+
+    const steps = Math.min(220, Math.max(12, Math.ceil(answer.length / 3)));
+    const chunkSize = Math.max(1, Math.ceil(answer.length / steps));
+    const delay = Math.min(32, Math.max(16, 5_000 / steps));
+    let cursor = 0;
+    const timer = window.setInterval(() => {
+      cursor = Math.min(answer.length, cursor + chunkSize);
+      setTyping({ messageId: typingMessageId, content: answer.slice(0, cursor) });
+      if (cursor >= answer.length) {
+        window.clearInterval(timer);
+        setTyping(null);
+        setAnnouncedResponse(answer);
+      }
+    }, delay);
+
+    return () => window.clearInterval(timer);
+  }, [typingMessageId]);
 
   const activeConversation = useMemo(
     () => conversations.find((conversation) => conversation.id === activeId) ?? conversations[0],
@@ -99,6 +129,7 @@ export function DuckyWorkspace({ active, userId, userName, userEmail }: DuckyWor
     setActiveId(conversation.id);
     setQuestion('');
     setError(null);
+    setAnnouncedResponse('');
   }
 
   async function askDucky(event: FormEvent<HTMLFormElement>) {
@@ -130,15 +161,18 @@ export function DuckyWorkspace({ active, userId, userName, userEmail }: DuckyWor
       if (typeof answer !== 'string' || !answer.trim()) {
         throw new Error('Ducky returned an empty response. Please try again.');
       }
+      const assistantMessage: DuckyMessage = {
+        id: uniqueId(),
+        role: 'assistant',
+        content: answer,
+        createdAt: new Date().toISOString(),
+      };
       updateConversation(conversation.id, (current) => ({
         ...current,
-        messages: [...current.messages, {
-          id: uniqueId(),
-          role: 'assistant',
-          content: answer,
-          createdAt: new Date().toISOString(),
-        }],
+        messages: [...current.messages, assistantMessage],
       }));
+      setTyping({ messageId: assistantMessage.id, content: '' });
+      setAnnouncedResponse('');
       if (activeId === conversation.id) setQuestion('');
     } catch (askError) {
       updateConversation(conversation.id, (current) => ({
@@ -200,7 +234,7 @@ export function DuckyWorkspace({ active, userId, userName, userEmail }: DuckyWor
           <span className="ducky-protection"><ShieldCheck size={15} aria-hidden="true" /> Private data protected</span>
         </header>
 
-        <div className="ducky-transcript" ref={transcriptRef} role="log" aria-live="polite" aria-relevant="additions text">
+        <div className="ducky-transcript" ref={transcriptRef} role="log" aria-live="polite" aria-relevant="additions">
           {activeConversation?.messages.length ? (
             activeConversation.messages.map((message) => (
               <article className={`ducky-message is-${message.role}`} key={message.id}>
@@ -211,8 +245,13 @@ export function DuckyWorkspace({ active, userId, userName, userEmail }: DuckyWor
                       name={userName}
                       email={userEmail}
                     />}
-                <div className="ducky-message-content">
-                  <p>{message.content}</p>
+                <div className={`ducky-message-content${typing?.messageId === message.id ? ' is-typewriting' : ''}`}>
+                  {message.role === 'assistant' ? (
+                    <DuckyMarkdown
+                      content={typing?.messageId === message.id ? typing.content : message.content}
+                      typing={typing?.messageId === message.id}
+                    />
+                  ) : <p>{message.content}</p>}
                   <time dateTime={message.createdAt}>
                     {new Date(message.createdAt).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}
                   </time>
@@ -227,12 +266,16 @@ export function DuckyWorkspace({ active, userId, userName, userEmail }: DuckyWor
             </div>
           )}
           {sending && (
-            <div className="ducky-typing" role="status">
+            <div className="ducky-typing" role="status" aria-label="Ducky is thinking">
               <DuckyAvatar className="ducky-message-avatar" />
-              <span>Ducky is thinking…</span>
+              <span>Ducky is thinking</span>
+              <span className="ducky-thinking-dots" aria-hidden="true">
+                <i /><i /><i />
+              </span>
             </div>
           )}
         </div>
+        <span className="visually-hidden" role="status" aria-atomic="true">{announcedResponse}</span>
 
         {error && (
           <div className="ducky-error" role="alert">
