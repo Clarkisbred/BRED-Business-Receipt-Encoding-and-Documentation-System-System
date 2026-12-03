@@ -1052,10 +1052,16 @@ select tests.expect_error($$delete from companies where id = '33333333-0000-0000
   'violates foreign key');
 select tests.expect_true(creator_broadcast(array[
   'a0000000-0000-0000-0000-000000000001'::uuid,
-  'e0000000-0000-0000-0000-000000000002'::uuid
-], 'System notice') = 2, 'Creator broadcast is saved once per recipient');
-select tests.expect_true((select count(*) from custom_messages where is_broadcast and body = 'System notice') = 2,
+  'e0000000-0000-0000-0000-000000000002'::uuid,
+  'c0000000-0000-0000-0000-000000000007'::uuid
+], 'System notice') = 3, 'Creator broadcast includes the Creator and every selected recipient');
+select tests.expect_true((select count(*) from custom_messages where is_broadcast and body = 'System notice') = 3,
   'broadcast rows are available to recipients and history');
+select tests.expect_true((select count(*) from custom_messages
+  where is_broadcast and body = 'System notice'
+    and sender_id = recipient_id
+    and recipient_id = 'c0000000-0000-0000-0000-000000000007') = 1,
+  'Creator receives a persisted copy of an everyone broadcast');
 insert into custom_messages(recipient_id, body)
 values ('a0000000-0000-0000-0000-000000000001', 'Keep this conversation');
 select tests.expect_true((select recipient_name from creator_message_history()

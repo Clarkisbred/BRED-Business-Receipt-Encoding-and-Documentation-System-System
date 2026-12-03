@@ -160,14 +160,20 @@ function renderBlocks(lines: string[], prefix: string): ReactNode[] {
 
 interface DuckyMarkdownProps {
   content: string;
+  variant?: 'assistant' | 'user' | 'message';
+  className?: string;
   typing?: boolean;
 }
 
-export function DuckyMarkdown({ content, typing = false }: DuckyMarkdownProps) {
+export function DuckyMarkdown({ content, variant = 'assistant', className, typing = false }: DuckyMarkdownProps) {
   const lines = content.replace(/\r\n?/g, '\n').split('\n');
   return (
-    <div className={`ducky-markdown${typing ? ' is-typing' : ''}`}>
+    <div className={`ducky-markdown is-${variant}${className ? ` ${className}` : ''}${typing ? ' is-typing' : ''}`}>
       {renderBlocks(lines, 'ducky-block')}
     </div>
   );
+}
+
+export function DuckyMarkdownInline({ content }: { content: string }) {
+  return <>{renderInline(content.replace(/\s+/g, ' '))}</>;
 }

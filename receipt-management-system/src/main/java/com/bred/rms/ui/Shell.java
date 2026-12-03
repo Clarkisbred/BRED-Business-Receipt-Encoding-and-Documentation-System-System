@@ -296,7 +296,7 @@ public final class Shell extends JPanel {
 
     private boolean userIsRecipient() {
         User user = ctx.currentUser.get();
-        return user != null && user.active() && user.role() != Role.CREATOR;
+        return user != null && user.active();
     }
 
     private void pollBroadcasts() {

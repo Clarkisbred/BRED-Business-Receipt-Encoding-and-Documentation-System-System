@@ -1680,6 +1680,152 @@ tbody td:nth-child(3) {
   border-radius: var(--radius) var(--radius) 0 0;
 }
 
+.broadcast-announcement-backdrop {
+  background: rgb(10 17 28 / 44%);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+}
+
+.broadcast-announcement-dialog {
+  width: min(390px, calc(100vw - 32px));
+  max-height: min(82vh, 560px);
+  overflow: hidden;
+  border: 2px solid var(--accent);
+  border-radius: 4px;
+  box-shadow: 0 18px 48px rgb(10 17 28 / 24%), 0 0 0 4px color-mix(in srgb, var(--accent) 18%, transparent);
+  animation: broadcast-announcement-enter 180ms ease-out;
+}
+
+.broadcast-announcement-card {
+  position: relative;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) 3px;
+  min-height: 170px;
+  max-height: min(82vh, 560px);
+  padding: 22px 26px 0;
+  background: var(--surface);
+}
+
+.broadcast-announcement-close {
+  position: absolute;
+  z-index: 1;
+  top: 7px;
+  right: 7px;
+  display: grid;
+  width: 30px;
+  height: 30px;
+  place-items: center;
+  padding: 0;
+  color: var(--muted);
+  background: transparent;
+  border: 0;
+  border-radius: 50%;
+  cursor: pointer;
+}
+
+.broadcast-announcement-close:hover {
+  color: var(--text);
+  background: var(--surface-muted);
+}
+
+.broadcast-announcement-close:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.broadcast-announcement-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding-right: 22px;
+}
+
+.broadcast-announcement-avatar {
+  display: inline-grid;
+  width: 44px;
+  height: 44px;
+  flex: 0 0 auto;
+  place-items: center;
+  overflow: hidden;
+  background: var(--surface-muted);
+  border: 2px solid var(--accent);
+  border-radius: 50%;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 16%, transparent);
+  animation: broadcast-announcement-float 2.8s ease-in-out infinite;
+}
+
+.broadcast-announcement-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.broadcast-announcement-brand {
+  display: grid;
+  gap: 2px;
+}
+
+.broadcast-announcement-brand strong {
+  color: var(--text);
+  font-size: 9px;
+  letter-spacing: 0.12em;
+}
+
+.broadcast-announcement-brand h2 {
+  margin: 0;
+  color: var(--muted);
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 13px;
+  font-style: italic;
+  font-weight: 500;
+}
+
+.broadcast-announcement-message {
+  min-height: 0;
+  max-height: min(52vh, 360px);
+  overflow: auto;
+  margin: 15px 0 14px;
+  color: var(--text);
+  font-size: 15px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.broadcast-announcement-progress {
+  height: 3px;
+  margin-inline: -26px;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--accent) 16%, var(--surface));
+}
+
+.broadcast-announcement-progress span {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: var(--accent);
+  transform-origin: left center;
+  animation: broadcast-announcement-timeout 10s linear forwards;
+}
+
+@keyframes broadcast-announcement-enter {
+  from { opacity: 0; transform: translateY(8px) scale(0.98); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes broadcast-announcement-timeout {
+  to { transform: scaleX(0); }
+}
+
+@keyframes broadcast-announcement-float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-6px); }
+}
+
+.messenger-broadcast-everyone {
+  font-weight: 650;
+}
+
 @media (max-width: 600px) {
   .app-modal-backdrop,
   .receipt-dialog-backdrop {
@@ -1689,6 +1835,20 @@ tbody td:nth-child(3) {
   .app-modal-dialog {
     width: 100%;
     max-height: 90vh;
+  }
+
+  .app-modal-dialog.broadcast-announcement-dialog {
+    width: min(390px, calc(100vw - 28px));
+    max-height: 82vh;
+  }
+
+  .broadcast-announcement-card {
+    max-height: 82vh;
+    padding-inline: 20px;
+  }
+
+  .broadcast-announcement-progress {
+    margin-inline: -20px;
   }
 
   .app-modal-dialog > .panel,
@@ -4389,8 +4549,7 @@ tbody td:nth-child(3) {
   font-size: 10px;
 }
 
-.messenger-bubble,
-.ducky-message.is-user .ducky-message-content p {
+.messenger-bubble {
   max-width: 100%;
   margin: 0;
   padding: 10px 12px;
@@ -4404,8 +4563,7 @@ tbody td:nth-child(3) {
   border-radius: 12px 12px 12px 3px;
 }
 
-.messenger-message.is-own .messenger-bubble,
-.ducky-message.is-user .ducky-message-content p {
+.messenger-message.is-own .messenger-bubble {
   background: var(--accent-soft);
   border-color: var(--line);
   border-radius: 12px 12px 3px 12px;
@@ -4658,6 +4816,23 @@ tbody td:nth-child(3) {
   border-radius: 11px 11px 11px 3px;
 }
 
+.ducky-markdown.is-user {
+  background: var(--accent-soft);
+  border-radius: 11px 11px 3px 11px;
+}
+
+.ducky-markdown.is-message {
+  min-width: 0;
+  max-width: 100%;
+  padding: 0;
+  color: inherit;
+  font-size: inherit;
+  line-height: inherit;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+}
+
 .ducky-markdown > :first-child {
   margin-top: 0;
 }
@@ -4906,6 +5081,15 @@ tbody td:nth-child(3) {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
+  }
+
+  .broadcast-announcement-progress span {
+    animation: none !important;
+    transform: scaleX(1);
+  }
+
+  .broadcast-announcement-avatar {
+    animation: none !important;
   }
 }
 

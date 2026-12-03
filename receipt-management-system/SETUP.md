@@ -56,6 +56,7 @@ and Maven on the computer that runs the app.
    44. `044_royalties_company_scoped_management.sql`: company-scoped royalty management
    45. `045_invoice_payments.sql`: invoice payment records, balance safeguards, and RPC mutations
    46. `046_invoice_payment_methods.sql`: supported invoice payment methods and custom Other descriptions
+   47. `047_allow_creator_self_broadcast.sql`: allows Everyone broadcasts to include the Creator and persists the Creator's copy
 
    Migration 008 creates a `Legacy Company` only when needed and assigns previously unscoped records and profiles to it.
    Existing companies are retained. The Creator can see all companies; Admins and Encoders are restricted to their own.
@@ -71,10 +72,12 @@ and Maven on the computer that runs the app.
    Migration 015 creates the shared Ducky model configuration. Apply it before deploying the `ducky-ai` function.
    Migration 017 creates storage for non-sensitive Ducky memory summaries; clients cannot access the table directly.
    For an existing Supabase project, apply any unapplied migrations in numeric order through
-   `046_invoice_payment_methods.sql`. Migration 038 adds receipt notes, payment type, EWT percentage, and line-item units.
+   `047_allow_creator_self_broadcast.sql`. Apply this migration before using the Everyone (including me) broadcast option.
+   Migration 038 adds receipt notes, payment type, EWT percentage, and line-item units.
    Migration 039 stores uppercase receipt categories. Migration 045 adds persistent invoice payment records,
    balance and idempotency safeguards, payment RPC mutations, and payment audit activity. Migration 046 expands
-   invoice payment methods and persists a custom description when Other is selected.
+   invoice payment methods and persists a custom description when Other is selected. Migration 047 allows Creator
+   self-delivery and replaces the previous Creator-recipient rejection.
 
    The updater expects a stable GitHub release asset named `BRED-Setup-<version>.msi` (for example, tag `v1.2.3`
    uses `BRED-Setup-1.2.3.msi`). BRED stages downloads in a per-user update directory. If GitHub supplies an asset

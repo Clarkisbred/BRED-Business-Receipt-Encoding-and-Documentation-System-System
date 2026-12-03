@@ -429,6 +429,7 @@ final class ReactWorkspaceService {
                 "broadcast", message.broadcast(),
                 "urgent", message.urgent(),
                 "sender", label(message.senderName(), "Deleted user"),
+                "senderEmail", message.broadcast() ? message.senderEmail() : "",
                 "recipient", message.companyId() != null ? "Company chat"
                         : label(message.recipientName(), "Deleted user"),
                 "type", message.companyId() != null
@@ -1570,12 +1571,14 @@ final class ReactWorkspaceService {
             if (!requestedRecipients.isArray() || requestedRecipients.size() == 0) {
                 throw new IllegalArgumentException("Choose at least one recipient.");
             }
-            Set<UUID> availableRecipients = context.userRepository == null
-                    ? Set.of() : context.userRepository.findMessagingContacts().stream()
-                            .filter(User::active)
-                            .filter(contact -> !contact.id().equals(user.id()))
-                            .map(User::id)
-                            .collect(java.util.stream.Collectors.toSet());
+            Set<UUID> availableRecipients = new HashSet<>();
+            if (context.userRepository != null) {
+                context.userRepository.findMessagingContacts().stream()
+                        .filter(User::active)
+                        .map(User::id)
+                        .forEach(availableRecipients::add);
+            }
+            availableRecipients.add(user.id());
             List<UUID> recipientIds = new ArrayList<>();
             Set<UUID> selectedRecipients = new HashSet<>();
             for (JsonNode recipient : requestedRecipients) {

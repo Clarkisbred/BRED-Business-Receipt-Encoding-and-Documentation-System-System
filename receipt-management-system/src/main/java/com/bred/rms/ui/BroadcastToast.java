@@ -30,7 +30,7 @@ final class BroadcastToast extends JWindow {
         super(owner);
         setFocusableWindowState(false);
 
-        UserAvatar avatar = new UserAvatar(50, 46, false);
+        UserAvatar avatar = new UserAvatar(50, 46, true);
         avatar.setProfile(senderName, senderEmail);
         JPanel content = new JPanel(new BorderLayout(12, 0));
         content.setBorder(BorderFactory.createCompoundBorder(
@@ -82,7 +82,7 @@ final class BroadcastToast extends JWindow {
         setLocation(bounds.x + bounds.width - getWidth() - 18,
                 bounds.y + bounds.height - getHeight() - 18);
 
-        dismiss = new Timer(7000, event -> dismiss());
+        dismiss = new Timer(10_000, event -> dismiss());
         dismiss.setRepeats(false);
         addWindowListener(new WindowAdapter() {
             @Override public void windowClosed(WindowEvent event) { onDismiss.accept(BroadcastToast.this); }

@@ -34,7 +34,7 @@ final class BroadcastDialog extends JDialog {
     private record RecipientData(List<User> accounts, List<Company> companies) { }
 
     private enum RecipientMode {
-        ALL("All active accounts"),
+        ALL("All active accounts (including me)"),
         ACCOUNTS("Choose accounts"),
         COMPANIES("Choose companies");
 
@@ -108,11 +108,9 @@ final class BroadcastDialog extends JDialog {
         mode.setEnabled(false);
         send.setEnabled(false);
         BackgroundTask.run(() -> {
-            User actor = ctx.currentUser.get();
             List<User> users = ctx.users.list().stream()
                     .filter(User::active)
                     .filter(user -> user.accountStatus() == AccountStatus.APPROVED)
-                    .filter(user -> actor == null || !user.id().equals(actor.id()))
                     .toList();
             List<Company> allCompanies = ctx.companies.isSupported() ? ctx.companies.list() : List.of();
             return new RecipientData(users, allCompanies);
@@ -140,7 +138,7 @@ final class BroadcastDialog extends JDialog {
         boolean choose = selected != RecipientMode.ALL;
         recipientList.setEnabled(choose);
         status.setText(selected == RecipientMode.ALL
-                ? activeAccounts.size() + " active account(s) will receive this broadcast."
+                ? activeAccounts.size() + " active account(s), including you, will receive this broadcast."
                 : "Select one or more " + (selected == RecipientMode.COMPANIES ? "companies." : "accounts."));
     }
 

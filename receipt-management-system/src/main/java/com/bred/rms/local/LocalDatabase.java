@@ -629,9 +629,6 @@ public final class LocalDatabase {
                             .findFirst()
                             .orElseThrow(() -> new RepositoryException("Every recipient must be an active account.", false)))
                             .toList();
-                    if (recipients.stream().anyMatch(u -> u.id().equals(sender.id()))) {
-                        throw new RepositoryException("The Creator cannot be a broadcast recipient.", false);
-                    }
                     for (User recipient : recipients) {
                         s.messages.add(new ChatMessage(UUID.randomUUID(), sender.id(), recipient.id(), text,
                                 Instant.now(), true, sender.fullName(), sender.email(), recipient.fullName()));

@@ -251,7 +251,7 @@ export function DuckyWorkspace({ active, userId, userName, userEmail }: DuckyWor
                       content={typing?.messageId === message.id ? typing.content : message.content}
                       typing={typing?.messageId === message.id}
                     />
-                  ) : <p>{message.content}</p>}
+                  ) : <DuckyMarkdown content={message.content} variant="user" />}
                   <time dateTime={message.createdAt}>
                     {new Date(message.createdAt).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}
                   </time>

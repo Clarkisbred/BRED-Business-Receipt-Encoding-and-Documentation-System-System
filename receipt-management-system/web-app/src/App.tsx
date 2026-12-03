@@ -5,6 +5,7 @@ import { Sidebar, SIDEBAR_WIDTH_PX, visibleNavigation } from './components/Sideb
 import { ModuleWorkspace } from './components/ModuleWorkspace';
 import { MessagesWorkspace } from './components/MessagesWorkspace';
 import { DuckyWorkspace } from './components/DuckyWorkspace';
+import { BroadcastAnnouncement } from './components/BroadcastAnnouncement';
 import { ConstructionWorkspace } from './components/ConstructionWorkspace';
 import { ProfileAvatar } from './components/IdentityAvatar';
 import { useAuth } from './auth/AuthProvider';
@@ -158,6 +159,7 @@ export function App() {
           />
         </main>
       </div>
+      <BroadcastAnnouncement userId={profile.id} />
     </div>
   );
 }

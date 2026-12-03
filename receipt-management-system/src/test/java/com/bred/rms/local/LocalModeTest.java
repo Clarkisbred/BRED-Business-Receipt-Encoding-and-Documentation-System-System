@@ -264,12 +264,13 @@ class LocalModeTest {
         User recipient = ctx.users.create("Eli Encoder", "eli@x.test", Role.ENCODER, "secret1".toCharArray());
 
         ChatMessage message = ctx.messages.send(recipient.id(), "Private note");
-        assertEquals(1, ctx.messageService.sendBroadcast(List.of(recipient.id()), "Office update"));
+        assertEquals(2, ctx.messageService.sendBroadcast(List.of(recipient.id(), creator.id()), "Office update"));
         assertEquals(1, ctx.messages.findBroadcastsFor(recipient.id(), java.time.Instant.EPOCH).size());
+        assertEquals(1, ctx.messages.findBroadcastsFor(creator.id(), java.time.Instant.EPOCH).size());
 
         ctx.users.delete(recipient.id());
         List<ChatMessage> history = ctx.messageService.findHistory();
-        assertEquals(2, history.size());
+        assertEquals(3, history.size());
         ChatMessage preserved = history.stream().filter(m -> m.id().equals(message.id())).findFirst().orElseThrow();
         assertEquals("Deleted user", preserved.recipientName());
         assertEquals(message.body(), preserved.body());
@@ -277,7 +278,7 @@ class LocalModeTest {
         ctx.auth.logout();
         AppContext reopened = AppContext.createLocal(dir);
         reopened.auth.login(creator.email(), creatorPassword.clone());
-        assertEquals(2, reopened.messageService.findHistory().size());
+        assertEquals(3, reopened.messageService.findHistory().size());
     }
 
     @Test

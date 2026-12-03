@@ -3,6 +3,7 @@ import { Building2, CircleAlert, MessageCircle, RefreshCw, Search, Send, Users }
 import { loadModulePage, saveModuleRecord } from '../api/modules';
 import type { ModuleField, ModulePageData, ModuleRecord } from '../api/modules';
 import type { AppRole } from '../types';
+import { DuckyMarkdown, DuckyMarkdownInline } from './DuckyMarkdown';
 
 interface MessagesWorkspaceProps {
   currentUserId: string;
@@ -130,6 +131,12 @@ export function MessagesWorkspace({ currentUserId, currentUserRole }: MessagesWo
   }, [load]);
 
   const contacts = useMemo(() => page ? recipientOptions(page.fields) : [], [page]);
+  const allBroadcastRecipientIds = useMemo(
+    () => Array.from(new Set([...contacts.map((contact) => contact.id), currentUserId])),
+    [contacts, currentUserId],
+  );
+  const everyoneSelected = allBroadcastRecipientIds.length > 0
+    && allBroadcastRecipientIds.every((id) => broadcastRecipientIds.includes(id));
   const hasCompanyChat = page?.fields.some((field) => field.key === 'companyChat') ?? false;
   const broadcastMessages = useMemo(
     () => page?.rows.filter((row) => valueAsBoolean(row.values.broadcast)) ?? [],
@@ -214,7 +221,10 @@ export function MessagesWorkspace({ currentUserId, currentUserRole }: MessagesWo
       }
       shouldFollowRef.current = true;
     } catch (sendError) {
-      setError(sendError instanceof Error ? sendError.message : 'The message could not be sent.');
+      const message = sendError instanceof Error ? sendError.message : 'The message could not be sent.';
+      setError(message.includes('The Creator cannot be a broadcast recipient.')
+        ? 'This BRED backend still has the old broadcast rule. Apply database/migrations/047_allow_creator_self_broadcast.sql in Supabase, or rebuild and restart the local Java app, then retry.'
+        : message);
     } finally {
       setSending(false);
     }
@@ -265,7 +275,7 @@ export function MessagesWorkspace({ currentUserId, currentUserRole }: MessagesWo
               <span className="messenger-avatar messenger-avatar-company"><Users size={17} aria-hidden="true" /></span>
               <span className="messenger-contact-copy">
                 <strong>Company chat</strong>
-                <small>{latestPreview(page?.rows.filter((row) => Boolean(valueAsText(row.values.companyId))) ?? [], currentUserId)}</small>
+                <small><DuckyMarkdownInline content={latestPreview(page?.rows.filter((row) => Boolean(valueAsText(row.values.companyId))) ?? [], currentUserId)} /></small>
               </span>
             </button>
           )}
@@ -289,7 +299,7 @@ export function MessagesWorkspace({ currentUserId, currentUserRole }: MessagesWo
                 <span className="messenger-avatar">{initials(contact.name)}</span>
                 <span className="messenger-contact-copy">
                   <strong>{contact.name}</strong>
-                  <small>{latestPreview(contactMessages, currentUserId)}</small>
+                  <small><DuckyMarkdownInline content={latestPreview(contactMessages, currentUserId)} /></small>
                 </span>
               </button>
             );
@@ -309,7 +319,7 @@ export function MessagesWorkspace({ currentUserId, currentUserRole }: MessagesWo
                 <span className="messenger-avatar messenger-avatar-company"><MessageCircle size={16} aria-hidden="true" /></span>
                 <span className="messenger-contact-copy">
                   <strong>Broadcasts</strong>
-                  <small>{latestPreview(broadcastMessages, currentUserId)}</small>
+                  <small><DuckyMarkdownInline content={latestPreview(broadcastMessages, currentUserId)} /></small>
                 </span>
               </button>
             </>
@@ -390,7 +400,9 @@ export function MessagesWorkspace({ currentUserId, currentUserRole }: MessagesWo
                   {showDate && <div className="messenger-date-divider"><span>{messageDate(sentAt)}</span></div>}
                   <article className={`messenger-message${ownMessage ? ' is-own' : ''}`}>
                     {!ownMessage && <span className="messenger-message-sender">{valueAsText(message.values.sender) || 'Deleted user'}</span>}
-                    <p className="messenger-bubble">{valueAsText(message.values.body)}</p>
+                    <div className="messenger-bubble">
+                      <DuckyMarkdown content={valueAsText(message.values.body)} variant="message" />
+                    </div>
                     <div className="messenger-message-meta">
                       {valueAsBoolean(message.values.urgent) && <span className="messenger-urgent">Urgent</span>}
                       <time dateTime={sentAt}>{messageTime(sentAt)}</time>
@@ -421,6 +433,18 @@ export function MessagesWorkspace({ currentUserId, currentUserRole }: MessagesWo
             {selectedThread === 'compose-broadcast' && (
               <fieldset className="messenger-broadcast-recipients">
                 <legend>Send to</legend>
+                <label className="messenger-broadcast-everyone">
+                  <input
+                    type="checkbox"
+                    checked={everyoneSelected}
+                    disabled={sending || loading}
+                    onChange={(event) => {
+                      setBroadcastRecipientIds(event.target.checked ? allBroadcastRecipientIds : []);
+                      setError(null);
+                    }}
+                  />
+                  Everyone (including me)
+                </label>
                 {contacts.map((contact) => (
                   <label key={contact.id}>
                     <input
@@ -437,7 +461,9 @@ export function MessagesWorkspace({ currentUserId, currentUserRole }: MessagesWo
                     {contact.name}
                   </label>
                 ))}
-                {contacts.length === 0 && <p>No active teammates are available to receive a broadcast.</p>}
+                {contacts.length === 0 && (
+                  <p>No active teammates are available. Choose Everyone (including me) to send yourself a copy.</p>
+                )}
               </fieldset>
             )}
             {selectedThread === 'company' && (

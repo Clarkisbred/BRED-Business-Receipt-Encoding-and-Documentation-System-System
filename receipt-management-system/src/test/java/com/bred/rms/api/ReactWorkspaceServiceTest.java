@@ -111,6 +111,9 @@ class ReactWorkspaceServiceTest {
         messages.privateMessages.add(new ChatMessage(UUID.randomUUID(), userId, contactId,
                 "Private note", Instant.parse("2025-03-01T10:00:00Z"),
                 false, "Current User", "current@example.test", "Active Contact", null, false));
+        messages.privateMessages.add(new ChatMessage(UUID.randomUUID(), contactId, userId,
+                "Announcement", Instant.parse("2025-03-01T10:30:00Z"),
+                true, "Creator", "creator@example.test", "Current User", null, false));
         messages.companyMessages.add(new ChatMessage(UUID.randomUUID(), contactId, null,
                 "Urgent update", Instant.parse("2025-03-01T11:00:00Z"),
                 false, "Active Contact", "contact@example.test", "", companyId, true));
@@ -124,6 +127,9 @@ class ReactWorkspaceServiceTest {
                 .filter(row -> "Private note".equals(row.values().get("body"))).findFirst().orElseThrow();
         assertEquals(userId, direct.values().get("senderId"));
         assertEquals(contactId, direct.values().get("recipientId"));
+        LocalApiServer.ModuleRecord announcement = page.rows().stream()
+                .filter(row -> "Announcement".equals(row.values().get("body"))).findFirst().orElseThrow();
+        assertEquals("creator@example.test", announcement.values().get("senderEmail"));
         LocalApiServer.ModuleRecord urgent = page.rows().stream()
                 .filter(row -> "Urgent update".equals(row.values().get("body"))).findFirst().orElseThrow();
         assertEquals(companyId, urgent.values().get("companyId"));
@@ -143,17 +149,17 @@ class ReactWorkspaceServiceTest {
         ReactWorkspaceService service = service(creator,
                 List.of(creator, activeRecipient, inactiveRecipient), messages);
         String action = "{\"body\":\"  Company notice  \",\"broadcast\":true,\"recipientIds\":[\""
-                + activeRecipientId + "\",\"" + activeRecipientId + "\"]}";
+                + activeRecipientId + "\",\"" + activeRecipientId + "\",\"" + creatorId + "\"]}";
 
         service.apply(Module.MESSAGES, "send", null, JSON.readTree(action));
 
-        assertEquals(List.of(activeRecipientId), messages.broadcastRecipients);
+        assertEquals(List.of(activeRecipientId, creatorId), messages.broadcastRecipients);
         assertEquals("Company notice", messages.broadcastBody);
         String inactiveAction = "{\"body\":\"Notice\",\"broadcast\":true,\"recipientIds\":[\""
                 + inactiveRecipient.id() + "\"]}";
         assertThrows(SecurityException.class,
                 () -> service.apply(Module.MESSAGES, "send", null, JSON.readTree(inactiveAction)));
-        assertEquals(List.of(activeRecipientId), messages.broadcastRecipients);
+        assertEquals(List.of(activeRecipientId, creatorId), messages.broadcastRecipients);
 
         User admin = new User(UUID.randomUUID(), "Admin", "admin@example.test", Role.ADMIN, true);
         ReactWorkspaceService adminService = service(admin, List.of(admin, activeRecipient), messages);

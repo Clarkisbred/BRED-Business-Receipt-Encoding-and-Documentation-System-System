@@ -99,6 +99,35 @@ describe('MessagesWorkspace', () => {
     expect(within(screen.getByRole('log')).queryByText('Company update')).not.toBeInTheDocument();
   });
 
+  it('renders Markdown in message bubbles and conversation previews', async () => {
+    const markdownMessage = {
+      id: 'markdown-message',
+      values: {
+        sentAt: '2025-03-01T11:10:00Z',
+        senderId: 'current-id',
+        recipientId: null,
+        companyId: 'company-id',
+        broadcast: false,
+        urgent: false,
+        sender: 'Current User',
+        type: 'Company',
+        body: '**Bold update**',
+      },
+    };
+    loadModulePage.mockResolvedValue({
+      ...messagesPage,
+      rows: [...messagesPage.rows, markdownMessage],
+    });
+
+    render(<MessagesWorkspace currentUserId="current-id" currentUserRole="admin" />);
+
+    await screen.findByText('Company update');
+    const companyChat = await screen.findByRole('button', { name: /Company chat/ });
+    expect(within(companyChat).getByText('Bold update', { selector: 'strong' })).toBeInTheDocument();
+    expect(within(screen.getByRole('log')).getByText('Bold update', { selector: 'strong' })).toBeInTheDocument();
+    expect(screen.queryByText('**Bold update**')).not.toBeInTheDocument();
+  });
+
   it('sends direct and urgent company messages through Java actions', async () => {
     render(<MessagesWorkspace currentUserId="current-id" currentUserRole="creator" />);
     await screen.findByText('Company update');
@@ -154,6 +183,44 @@ describe('MessagesWorkspace', () => {
     render(<MessagesWorkspace currentUserId="current-id" currentUserRole="admin" />);
     expect(await screen.findByText('Company update')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Broadcast' })).not.toBeInTheDocument();
+  });
+
+  it('includes the Creator when selecting Everyone for a broadcast', async () => {
+    render(<MessagesWorkspace currentUserId="current-id" currentUserRole="creator" />);
+    await screen.findByText('Company update');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Broadcast' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Everyone (including me)' }));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Write a message' }), {
+      target: { value: 'A message for everyone.' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+
+    await waitFor(() => expect(saveModuleRecord).toHaveBeenLastCalledWith(
+      'MESSAGES',
+      'send',
+      {
+        body: 'A message for everyone.',
+        broadcast: true,
+        recipientIds: ['bob-id', 'current-id'],
+      },
+    ));
+  });
+
+  it('explains how to update a backend that still rejects the Creator as a recipient', async () => {
+    saveModuleRecord.mockRejectedValueOnce(new Error('The Creator cannot be a broadcast recipient.'));
+    render(<MessagesWorkspace currentUserId="current-id" currentUserRole="creator" />);
+    await screen.findByText('Company update');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Broadcast' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Everyone (including me)' }));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Write a message' }), {
+      target: { value: 'A message for everyone.' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+
+    expect(await screen.findByText(/This BRED backend still has the old broadcast rule/)).toBeInTheDocument();
+    expect(screen.getByText(/047_allow_creator_self_broadcast\.sql/)).toBeInTheDocument();
   });
 
   it('shows a recoverable initial load error', async () => {

@@ -97,4 +97,23 @@ describe('DuckyWorkspace', () => {
     expect(await screen.findByText('Budget', { selector: 'strong' })).toBeInTheDocument();
     expect(await screen.findByText('**Budget** is $100.')).toBeInTheDocument();
   });
+
+  it('renders Markdown in custom messages while sending the original text to Ducky', async () => {
+    render(<DuckyWorkspace active userId="user-1" userName="BRED User" userEmail="user@example.test" />);
+    const prompt = '**Please summarize this**\n\n- First item\n- Second item';
+
+    fireEvent.change(screen.getByRole('textbox', { name: 'Message Ducky' }), {
+      target: { value: prompt },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+
+    expect(await screen.findByText('Please summarize this', {
+      selector: '.ducky-markdown.is-user strong',
+    })).toBeInTheDocument();
+    expect(screen.getAllByRole('listitem')).toHaveLength(2);
+    await waitFor(() => expect(saveModuleRecord).toHaveBeenCalledWith('DUCKY', 'ask', {
+      question: prompt,
+      history: [],
+    }));
+  });
 });

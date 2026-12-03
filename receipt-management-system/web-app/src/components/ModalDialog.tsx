@@ -5,10 +5,11 @@ interface ModalDialogProps {
   labelledBy: string;
   children: ReactNode;
   className?: string;
+  backdropClassName?: string;
   onClose: () => void;
 }
 
-export function ModalDialog({ labelledBy, children, className, onClose }: ModalDialogProps) {
+export function ModalDialog({ labelledBy, children, className, backdropClassName, onClose }: ModalDialogProps) {
   const dialogRef = useRef<HTMLDivElement>(null);
   const onCloseRef = useRef(onClose);
 
@@ -61,7 +62,7 @@ export function ModalDialog({ labelledBy, children, className, onClose }: ModalD
 
   return createPortal(
     <div
-      className="app-modal-backdrop"
+      className={`app-modal-backdrop${backdropClassName ? ` ${backdropClassName}` : ''}`}
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) onClose();
       }}
