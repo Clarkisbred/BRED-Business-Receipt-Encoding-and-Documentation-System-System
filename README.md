@@ -60,6 +60,7 @@ BRED aims to improve receipt documentation, supplier record management, project 
 
   ## Installation
 ## [⬇ Download BRED for Windows](https://github.com/Clarkisbred/BRED-Business-Receipt-Encoding-and-Documentation-System-System/releases/latest)
+## [⬇ Download BRED for Android (APK)](https://github.com/Clarkisbred/BRED-Business-Receipt-Encoding-and-Documentation-System-System/releases/tag/APK-v1.0.0)
 ---
 
 **BRED — Business Receipt Encoding and Documentation**
