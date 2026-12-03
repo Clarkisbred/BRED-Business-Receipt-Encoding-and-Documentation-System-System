@@ -42,6 +42,7 @@ import java.util.logging.Level;
 import java.util.logging.Logger;
 import java.util.prefs.BackingStoreException;
 import java.util.prefs.Preferences;
+import java.util.regex.Pattern;
 
 /** Authenticated loopback API for a trusted embedded desktop renderer. */
 public final class LocalApiServer implements AutoCloseable {
@@ -198,6 +199,7 @@ public final class LocalApiServer implements AutoCloseable {
     private static final int MAX_RECEIPT_REQUEST_BYTES = 15 * 1024 * 1024;
     private static final int MAX_STATIC_RESOURCE_BYTES = 10 * 1024 * 1024;
     private static final int TOKEN_BYTES = 32;
+    private static final Pattern EMAIL = Pattern.compile("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$");
     private static final SecureRandom RANDOM = new SecureRandom();
     private static final Set<String> WORKSPACE_MODULES = Set.of(
             "DASHBOARD", "MESSAGES", "DUCKY", "RECEIPTS", "PROJECTS", "LIVE_MAP",
@@ -292,6 +294,8 @@ public final class LocalApiServer implements AutoCloseable {
             String method = exchange.getRequestMethod();
             if ("/api/v1/session".equals(path)) {
                 handleSession(exchange, method);
+            } else if ("/api/v1/password-reset".equals(path)) {
+                handlePasswordReset(exchange, method);
             } else if ("/api/v1/registration/companies".equals(path)) {
                 handleRegistrationCompanies(exchange, method);
             } else if ("/api/v1/registration".equals(path)) {
@@ -466,6 +470,29 @@ public final class LocalApiServer implements AutoCloseable {
             sendError(exchange, 401, "sign_in_failed", invalidCredentials.getMessage());
         } finally {
             Arrays.fill(password, '\0');
+        }
+    }
+
+    private void handlePasswordReset(HttpExchange exchange, String method) throws IOException, RequestException {
+        if (!"POST".equals(method)) {
+            methodNotAllowed(exchange, "POST");
+            return;
+        }
+        JsonNode request = readJson(exchange);
+        if (!request.path("email").isTextual()) {
+            sendError(exchange, 400, "invalid_request", "Enter a valid email address.");
+            return;
+        }
+        String email = request.path("email").asText().trim();
+        if (email.length() > 254 || !EMAIL.matcher(email).matches()) {
+            sendError(exchange, 400, "invalid_request", "Enter a valid email address.");
+            return;
+        }
+        try {
+            backend.requestPasswordReset(email);
+            exchange.sendResponseHeaders(204, -1);
+        } catch (AuthException error) {
+            sendError(exchange, 503, "password_reset_failed", error.getMessage());
         }
     }
 
@@ -888,6 +915,10 @@ public final class LocalApiServer implements AutoCloseable {
         @Override public void registerAccount(String fullName, String email, Role role, UUID companyId,
                                               String companyName, char[] password) throws AuthException {
             context.auth.registerAccount(fullName, email, role, companyId, companyName, password);
+        }
+
+        @Override public void requestPasswordReset(String email) throws AuthException {
+            context.auth.requestPasswordReset(email);
         }
 
         @Override public DashboardData dashboard() {

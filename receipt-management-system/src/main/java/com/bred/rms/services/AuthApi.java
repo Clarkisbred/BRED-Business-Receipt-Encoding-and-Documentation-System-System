@@ -13,6 +13,12 @@ public interface AuthApi {
         throw new AuthException("Account registration is not available.");
     }
 
+    /** Sends a password-recovery email without revealing whether the email belongs to an account. */
+    default void requestPasswordReset(String email) throws AuthException {
+        throw new AuthException("Password recovery email is only available for Cloud Database accounts. "
+                + "For local accounts, contact your Creator.");
+    }
+
     /** The signed-in user, or null. */
     User current();
 

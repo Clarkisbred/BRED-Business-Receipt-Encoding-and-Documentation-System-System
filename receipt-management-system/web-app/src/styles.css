@@ -1690,20 +1690,23 @@ tbody td:nth-child(3) {
   width: min(560px, calc(100vw - 48px));
   max-height: min(82vh, 640px);
   overflow: hidden;
-  border: 2px solid var(--accent);
-  border-radius: 4px;
-  box-shadow: 0 18px 48px rgb(10 17 28 / 24%), 0 0 0 4px color-mix(in srgb, var(--accent) 18%, transparent);
+  border: 1px solid var(--accent);
+  border-radius: 16px;
+  box-shadow:
+    0 0 0 3px color-mix(in srgb, var(--accent) 9%, transparent),
+    0 0 30px 9px color-mix(in srgb, var(--accent) 25%, transparent),
+    0 22px 56px rgb(10 17 28 / 30%);
   animation: broadcast-announcement-enter 180ms ease-out;
 }
 
 .broadcast-announcement-card {
   position: relative;
-  display: grid;
-  grid-template-rows: auto minmax(0, 1fr) 3px;
-  min-height: 240px;
+  display: flex;
+  flex-direction: column;
   max-height: min(82vh, 640px);
   padding: 28px 32px 0;
   background: var(--surface);
+  border-radius: inherit;
 }
 
 .broadcast-announcement-close {
@@ -1735,6 +1738,7 @@ tbody td:nth-child(3) {
 
 .broadcast-announcement-header {
   display: flex;
+  flex: 0 0 auto;
   align-items: center;
   gap: 16px;
   padding-right: 28px;
@@ -1781,6 +1785,7 @@ tbody td:nth-child(3) {
 }
 
 .broadcast-announcement-message {
+  flex: 0 1 auto;
   min-height: 0;
   max-height: min(52vh, 420px);
   overflow: auto;
@@ -1793,6 +1798,7 @@ tbody td:nth-child(3) {
 }
 
 .broadcast-announcement-progress {
+  flex: 0 0 3px;
   height: 3px;
   margin-inline: -32px;
   overflow: hidden;
@@ -1843,7 +1849,6 @@ tbody td:nth-child(3) {
   }
 
   .broadcast-announcement-card {
-    min-height: 200px;
     max-height: 82vh;
     padding-inline: 20px;
   }
@@ -3206,6 +3211,27 @@ tbody td:nth-child(3) {
   background: var(--accent-soft);
 }
 
+.login-password-help {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: -6px;
+}
+
+.login-forgot-link {
+  min-height: 40px;
+  padding: 8px 0 8px 12px;
+  color: var(--muted);
+  background: transparent;
+  border: 0;
+  font-size: 11px;
+  font-weight: 650;
+}
+
+.login-forgot-link:hover:not(:disabled) {
+  color: var(--accent);
+  text-decoration: underline;
+}
+
 .login-actions {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
@@ -3265,6 +3291,60 @@ tbody td:nth-child(3) {
 
 .login-footnote {
   margin: 16px 0 0;
+}
+
+.app-modal-dialog.login-forgot-dialog {
+  width: min(440px, calc(100vw - 48px));
+  padding: 24px;
+}
+
+.login-forgot-title {
+  margin: 0;
+  color: var(--text);
+  font-size: 21px;
+}
+
+.login-forgot-copy {
+  margin: 8px 0 20px;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.login-forgot-form {
+  display: grid;
+  gap: 8px;
+}
+
+.login-forgot-form > label {
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.login-forgot-actions {
+  margin-top: 8px;
+}
+
+.login-reset-feedback {
+  margin: 2px 0 0;
+  padding: 10px 12px;
+  border: 1px solid;
+  border-radius: 8px;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.login-reset-feedback-success {
+  color: var(--success);
+  background: color-mix(in srgb, var(--success) 9%, var(--surface));
+  border-color: color-mix(in srgb, var(--success) 24%, var(--surface));
+}
+
+.login-reset-feedback-error {
+  color: var(--danger);
+  background: var(--danger-soft);
+  border-color: color-mix(in srgb, var(--danger) 24%, var(--surface));
 }
 
 .login-notice,

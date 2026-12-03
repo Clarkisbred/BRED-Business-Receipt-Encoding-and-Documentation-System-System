@@ -18,6 +18,12 @@ public final class AuthClient {
         return parse(http.send("POST", "/auth/v1/token?grant_type=password", body, null, null));
     }
 
+    /** Requests a BRED-branded password recovery email through the protected server-side function. */
+    public void requestPasswordRecovery(String email) throws SupabaseException {
+        String body = SupabaseHttp.JSON.createObjectNode().put("email", email).toString();
+        http.send("POST", "/functions/v1/admin-send-password-reset", body, null, null);
+    }
+
     /** Refreshes the access token using the session's refresh token. */
     public Session refresh(String refreshToken) throws SupabaseException {
         String body = SupabaseHttp.JSON.createObjectNode().put("refresh_token", refreshToken).toString();

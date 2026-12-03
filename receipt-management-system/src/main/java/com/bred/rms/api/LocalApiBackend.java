@@ -21,6 +21,10 @@ interface LocalApiBackend {
                                 String companyName, char[] password) throws AuthException {
         throw new AuthException("Account registration is not available.");
     }
+    default void requestPasswordReset(String email) throws AuthException {
+        throw new AuthException("Password recovery email is only available for Cloud Database accounts. "
+                + "For local accounts, contact your Creator.");
+    }
     LocalApiServer.DashboardData dashboard();
     default LocalApiServer.ModulePageData modulePage(Module module) {
         throw new UnsupportedOperationException("React workspace data is unavailable.");

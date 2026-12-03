@@ -48,6 +48,38 @@ public final class AuthService implements AuthApi {
     }
 
     @Override
+    public void requestPasswordReset(String email) throws AuthException {
+        String normalizedEmail = email == null ? "" : email.trim();
+        if (normalizedEmail.length() > 254 || !EMAIL.matcher(normalizedEmail).matches()) {
+            throw new AuthException("Enter a valid email address.");
+        }
+        try {
+            auth.requestPasswordRecovery(normalizedEmail);
+        } catch (SupabaseException error) {
+            if (error.status() == 0) {
+                throw new AuthException("Can't reach the server. Check your internet connection.");
+            }
+            if (error.status() == 429) {
+                throw new AuthException("Too many reset requests. Please wait a moment and try again.");
+            }
+            if (error.status() == 400 || error.status() == 401 || error.status() == 403 || error.status() == 404) {
+                throw new AuthException("The BRED reset service is outdated or not deployed. Deploy the latest "
+                        + "admin-send-password-reset function and Supabase config.");
+            }
+            if (error.status() == 503) {
+                throw new AuthException("The BRED reset service is not ready. Apply migration 048 and redeploy "
+                        + "admin-send-password-reset.");
+            }
+            if (error.status() == 502) {
+                throw new AuthException("BRED could not deliver the reset email. Check the Resend API key and "
+                        + "verified EMAIL_FROM sender.");
+            }
+            throw new AuthException("BRED could not send the reset email. Check the password reset function "
+                    + "configuration and try again.");
+        }
+    }
+
+    @Override
     public synchronized User restoreSession() throws AuthException {
         if (current != null) return current;
         if (!sessions.hasStoredSession()) return null;

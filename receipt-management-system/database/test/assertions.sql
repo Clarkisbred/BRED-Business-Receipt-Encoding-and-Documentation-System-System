@@ -28,6 +28,17 @@ grant execute on all functions in schema tests to authenticated;
 grant usage on schema tests to service_role;
 grant execute on all functions in schema tests to service_role;
 
+delete from public.password_reset_rate_limits where key_hash = repeat('a', 64);
+select tests.expect_true(
+  public.consume_password_reset_rate_limit(repeat('a', 64), 1, 60),
+  'password reset rate limit allows the first request'
+);
+select tests.expect_true(
+  not public.consume_password_reset_rate_limit(repeat('a', 64), 1, 60),
+  'password reset rate limit blocks repeated requests'
+);
+delete from public.password_reset_rate_limits where key_hash = repeat('a', 64);
+
 -- fixtures (as superuser)
 insert into auth.users(id, email) values
   ('a0000000-0000-0000-0000-000000000001', 'admin@x.test'),

@@ -1,4 +1,17 @@
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { createClient, type SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2";
+
+type ResetProfile = {
+  email: string;
+  full_name: string;
+  company_id: string | null;
+};
+
+type ResetEmailConfig = {
+  resendApiKey: string;
+  emailFrom: string;
+  resetPage: string | null;
+  logoUrl: string;
+};
 
 class HttpError extends Error {
   constructor(readonly status: number, message: string) {
@@ -111,19 +124,8 @@ async function sendBrandedResetEmail(
   actionLink: string,
   resendApiKey: string,
   emailFrom: string,
+  logoUrl: string,
 ): Promise<void> {
-  const logoUrl = Deno.env.get("BRED_LOGO_URL")
-    ?? "https://raw.githubusercontent.com/Clarkisbred/receipt-management-system/main/receipt-management-system/src/main/resources/com/bred/rms/ui/logo/breducklogo.png";
-  let parsedLogoUrl: URL;
-  try {
-    parsedLogoUrl = new URL(logoUrl);
-  } catch {
-    throw new HttpError(500, "The BRED logo URL is invalid.");
-  }
-  if (parsedLogoUrl.protocol !== "https:") {
-    throw new HttpError(500, "The BRED logo URL must use HTTPS.");
-  }
-
   const response = await fetch("https://api.resend.com/emails", {
     method: "POST",
     headers: {
@@ -134,7 +136,7 @@ async function sendBrandedResetEmail(
       from: emailFrom,
       to: [recipient],
       subject: "Reset your BRED password",
-      html: resetEmailHtml(name, company, actionLink, parsedLogoUrl.toString()),
+      html: resetEmailHtml(name, company, actionLink, logoUrl),
       text: `BRED\n${company}\nBusiness Receipt Encoding and Documentation System\n\n`
         + `Hello ${name},\n\nA password reset was requested for your BRED account. `
         + `Choose a new password using this link: ${actionLink}\n\n`
@@ -148,24 +150,170 @@ async function sendBrandedResetEmail(
   }
 }
 
+function resetEmailConfig(): ResetEmailConfig {
+  const resendApiKey = requiredEnv("RESEND_API_KEY");
+  const emailFrom = requiredEnv("EMAIL_FROM");
+  const logoUrl = Deno.env.get("BRED_LOGO_URL")
+    ?? "https://raw.githubusercontent.com/Clarkisbred/receipt-management-system/main/receipt-management-system/src/main/resources/com/bred/rms/ui/logo/breducklogo.png";
+  let parsedLogoUrl: URL;
+  try {
+    parsedLogoUrl = new URL(logoUrl);
+  } catch {
+    throw new HttpError(500, "The BRED logo URL is invalid.");
+  }
+  if (parsedLogoUrl.protocol !== "https:") {
+    throw new HttpError(500, "The BRED logo URL must use HTTPS.");
+  }
+
+  const resetPage = Deno.env.get("PASSWORD_RESET_URL") || null;
+  if (resetPage) {
+    let parsedResetPage: URL;
+    try {
+      parsedResetPage = new URL(resetPage);
+    } catch {
+      throw new HttpError(500, "The password reset page URL is invalid.");
+    }
+    if (parsedResetPage.protocol !== "https:") {
+      throw new HttpError(500, "PASSWORD_RESET_URL must use HTTPS.");
+    }
+  }
+
+  return { resendApiKey, emailFrom, resetPage, logoUrl: parsedLogoUrl.toString() };
+}
+
+async function sendPasswordResetEmail(
+  service: SupabaseClient,
+  target: ResetProfile,
+  config: ResetEmailConfig,
+): Promise<void> {
+  let companyName = "Your company";
+  if (target.company_id) {
+    const { data: company, error: companyError } = await service.from("companies")
+      .select("name").eq("id", target.company_id).maybeSingle();
+    if (companyError) {
+      console.error("Failed to load company for password reset email:", companyError);
+      throw new HttpError(500, "Could not load the account's company.");
+    }
+    if (company?.name) companyName = company.name;
+  }
+
+  const { data: recoveryLink, error: linkError } = await service.auth.admin.generateLink({
+    type: "recovery",
+    email: target.email,
+  });
+  const hashedToken = recoveryLink?.properties?.hashed_token;
+  const actionLink = config.resetPage && hashedToken
+    ? `${config.resetPage}${config.resetPage.includes("?") ? "&" : "?"}token_hash=${encodeURIComponent(hashedToken)}&type=recovery`
+    : recoveryLink?.properties?.action_link;
+  if (linkError || !actionLink) {
+    console.error("Failed to generate password recovery link:", linkError);
+    throw new HttpError(500, "A password reset link could not be generated.");
+  }
+  await sendBrandedResetEmail(
+    target.email,
+    target.full_name,
+    companyName,
+    actionLink,
+    config.resendApiKey,
+    config.emailFrom,
+    config.logoUrl,
+  );
+}
+
+async function hashRateLimitKey(value: string, secret: string): Promise<string> {
+  const key = await crypto.subtle.importKey(
+    "raw",
+    new TextEncoder().encode(secret),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"],
+  );
+  const digest = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(value));
+  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+async function consumeResetRateLimit(
+  service: SupabaseClient,
+  value: string,
+  maxRequests: number,
+  windowSeconds: number,
+  secret: string,
+): Promise<boolean> {
+  const { data, error } = await service.rpc("consume_password_reset_rate_limit", {
+    p_key_hash: await hashRateLimitKey(value, secret),
+    p_max_requests: maxRequests,
+    p_window_seconds: windowSeconds,
+  });
+  if (error) {
+    console.error("Password reset rate limiting failed:", error);
+    throw new HttpError(503, "Password recovery is temporarily unavailable.");
+  }
+  return data === true;
+}
+
+function escapeLikePattern(value: string): string {
+  return value.replace(/[\\%_]/g, "\\$&");
+}
+
 Deno.serve(async (request) => {
   if (request.method === "OPTIONS") return new Response("ok", { headers: cors });
   if (request.method !== "POST") return json({ error: "Method not allowed" }, 405);
 
+  let selfServiceRequest = false;
   try {
     const body = await request.json().catch(() => null);
-    if (!body || typeof body.user_id !== "string"
-      || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(body.user_id)) {
-      throw new HttpError(400, "A valid user_id is required.");
+    if (!body || typeof body !== "object" || Array.isArray(body)) {
+      throw new HttpError(400, "A valid JSON request body is required.");
     }
+    const payload = body as Record<string, unknown>;
+    const hasEmail = Object.prototype.hasOwnProperty.call(payload, "email");
+    const hasUserId = Object.prototype.hasOwnProperty.call(payload, "user_id");
+    if (hasEmail === hasUserId) throw new HttpError(400, "Provide one password reset target.");
+    selfServiceRequest = hasEmail;
 
     const url = requiredEnv("SUPABASE_URL");
     const serviceKey = requiredEnv("SUPABASE_SERVICE_ROLE_KEY");
+    const service = createClient(url, serviceKey);
+
+    if (selfServiceRequest) {
+      if (typeof payload.email !== "string") throw new HttpError(400, "Enter a valid email address.");
+      const email = payload.email.trim().toLowerCase();
+      if (email.length > 254 || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) {
+        throw new HttpError(400, "Enter a valid email address.");
+      }
+
+      const resetConfig = resetEmailConfig();
+      const clientIp = request.headers.get("cf-connecting-ip")
+        ?? request.headers.get("x-forwarded-for")?.split(",")[0]?.trim();
+      if (clientIp && !await consumeResetRateLimit(service, `ip:${clientIp}`, 10, 3600, serviceKey)) {
+        throw new HttpError(429, "Too many reset requests. Please wait a moment and try again.");
+      }
+      if (!await consumeResetRateLimit(service, `email:${email}`, 1, 60, serviceKey)) {
+        throw new HttpError(429, "Too many reset requests. Please wait a moment and try again.");
+      }
+
+      const { data: target, error: targetError } = await service.from("profiles")
+        .select("email,full_name,company_id")
+        .ilike("email", escapeLikePattern(email))
+        .maybeSingle();
+      if (targetError) {
+        console.error("Failed to load account for self-service password reset:", targetError);
+        throw new HttpError(500, "The password reset email could not be sent.");
+      }
+      if (!target) return json({ sent: true });
+
+      await sendPasswordResetEmail(service, target, resetConfig);
+      return json({ sent: true });
+    }
+
+    if (typeof payload.user_id !== "string"
+      || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(payload.user_id)) {
+      throw new HttpError(400, "A valid user_id is required.");
+    }
+
     const anonKey = requiredEnv("SUPABASE_ANON_KEY");
     const authorization = request.headers.get("Authorization");
     if (!authorization) throw new HttpError(401, "Authentication required.");
-
-    const service = createClient(url, serviceKey);
     const caller = createClient(url, anonKey, {
       global: { headers: { Authorization: authorization } },
     });
@@ -185,47 +333,14 @@ Deno.serve(async (request) => {
 
     const { data: target, error: targetError } = await service.from("profiles")
       .select("email,full_name,company_id")
-      .eq("id", body.user_id).maybeSingle();
+      .eq("id", payload.user_id).maybeSingle();
     if (targetError) {
       console.error("Failed to load account for password reset:", targetError);
       throw new HttpError(500, "Could not load the account.");
     }
     if (!target) throw new HttpError(404, "That account no longer exists.");
-    const resendApiKey = requiredEnv("RESEND_API_KEY");
-    const emailFrom = requiredEnv("EMAIL_FROM");
 
-    let companyName = "Your company";
-    if (target.company_id) {
-      const { data: company, error: companyError } = await service.from("companies")
-        .select("name").eq("id", target.company_id).maybeSingle();
-      if (companyError) {
-        console.error("Failed to load company for password reset email:", companyError);
-        throw new HttpError(500, "Could not load the account's company.");
-      }
-      if (company?.name) companyName = company.name;
-    }
-
-    const { data: recoveryLink, error: linkError } = await service.auth.admin.generateLink({
-      type: "recovery",
-      email: target.email,
-    });
-
-    // Link to our own static page with the token hash instead of Supabase's one-shot verify URL, so mail
-    // scanners (Outlook, Yahoo, Gmail) can't consume it and it opens the same in every browser.
-    const resetPage = Deno.env.get("PASSWORD_RESET_URL");
-    if (resetPage && !resetPage.startsWith("https://")) {
-      throw new HttpError(500, "PASSWORD_RESET_URL must start with https://");
-    }
-    const hashedToken = recoveryLink?.properties?.hashed_token;
-    const actionLink = resetPage && hashedToken
-      ? `${resetPage}${resetPage.includes("?") ? "&" : "?"}token_hash=${encodeURIComponent(hashedToken)}&type=recovery`
-      : recoveryLink?.properties?.action_link;
-    if (linkError || !actionLink) {
-      console.error("Failed to generate password recovery link:", linkError);
-      throw new HttpError(500, "A password reset link could not be generated.");
-    }
-    await sendBrandedResetEmail(target.email, target.full_name, companyName, actionLink, resendApiKey, emailFrom);
-
+    await sendPasswordResetEmail(service, target, resetEmailConfig());
     const { error: activityError } = await service.from("activity_log").insert({
       user_id: callerData.user.id,
       user_name: actor.full_name,
@@ -233,13 +348,20 @@ Deno.serve(async (request) => {
       action: "user.password_reset",
       detail: target.email,
     });
-    if (activityError) {
-      console.error("Failed to record password reset activity:", activityError);
-    }
+    if (activityError) console.error("Failed to record password reset activity:", activityError);
     return json({ sent: true });
   } catch (error) {
-    if (error instanceof HttpError) return json({ error: error.message }, error.status);
+    if (error instanceof HttpError) {
+      const message = selfServiceRequest && error.status >= 500
+        ? "The password reset email could not be sent. Please try again later."
+        : error.message;
+      return json({ error: message }, error.status);
+    }
     console.error("Unhandled admin-send-password-reset error:", error);
-    return json({ error: "The password reset email could not be sent due to a server error." }, 500);
+    return json({
+      error: selfServiceRequest
+        ? "The password reset email could not be sent. Please try again later."
+        : "The password reset email could not be sent due to a server error.",
+    }, 500);
   }
 });

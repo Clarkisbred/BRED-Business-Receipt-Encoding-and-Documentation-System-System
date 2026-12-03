@@ -60,6 +60,44 @@ describe('React sign-in screen', () => {
     await waitFor(() => expect(signIn).toHaveBeenCalledWith('user@example.test', 'example-password'));
   });
 
+  it('prefills the reset dialog with the login email and requests a password reset link', async () => {
+    vi.mocked(desktopRequest).mockResolvedValue(undefined);
+    render(<Login />);
+
+    fireEvent.change(screen.getByLabelText('Email address'), {
+      target: { value: 'user@example.test' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Forgot Password?' }));
+
+    const resetEmail = screen.getByRole('dialog').querySelector<HTMLInputElement>('#reset-email');
+    expect(resetEmail).toHaveValue('user@example.test');
+    fireEvent.click(screen.getByRole('button', { name: 'Send reset link' }));
+
+    await waitFor(() => expect(desktopRequest).toHaveBeenCalledWith('/api/v1/password-reset', {
+      method: 'POST',
+      body: { email: 'user@example.test' },
+    }));
+    expect(await screen.findByRole('status')).toHaveTextContent(
+      'If an account exists for user@example.test, a password reset link will be sent to that address.',
+    );
+  });
+
+  it('keeps the reset dialog open and explains recovery failures', async () => {
+    vi.mocked(desktopRequest).mockRejectedValue(new Error('Password recovery email is only available for Cloud Database accounts.'));
+    render(<Login />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Forgot Password?' }));
+    fireEvent.change(screen.getByRole('dialog').querySelector<HTMLInputElement>('#reset-email')!, {
+      target: { value: 'local@example.test' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Send reset link' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Password recovery email is only available for Cloud Database accounts.',
+    );
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+  });
+
   it('uses the themed company picker to choose an available company', async () => {
     vi.mocked(desktopRequest).mockImplementation(async <T,>() => [
       { id: 'company-1', name: 'Bred University' },

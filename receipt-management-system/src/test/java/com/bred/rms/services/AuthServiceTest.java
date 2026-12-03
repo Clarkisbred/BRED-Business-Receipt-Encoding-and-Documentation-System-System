@@ -187,6 +187,82 @@ class AuthServiceTest {
     }
 
     @Test
+    void requestsPasswordRecoveryWithoutAnExistingSession() throws Exception {
+        try (TestEnv env = new TestEnv()) {
+            env.sessions.clear();
+            env.fake.on("POST", "/functions/v1/admin-send-password-reset", 200, "{\"sent\":true}");
+
+            service(env).requestPasswordReset(" ada@x.test ");
+
+            var request = env.fake.requests("POST", "/functions/v1/admin-send-password-reset").get(0);
+            assertTrue(request.bodyString().contains("\"email\":\"ada@x.test\""));
+            assertTrue(request.headers().toString().contains("anon-key"));
+        }
+    }
+
+    @Test
+    void validatesRecoveryEmailBeforeContactingSupabase() {
+        try (TestEnv env = new TestEnv()) {
+            AuthException error = assertThrows(AuthException.class,
+                    () -> service(env).requestPasswordReset("not-an-email"));
+            assertEquals("Enter a valid email address.", error.getMessage());
+            assertTrue(env.fake.requests().isEmpty());
+        }
+    }
+
+    @Test
+    void reportsRecoveryRateLimitWithoutRevealingAccountState() {
+        try (TestEnv env = new TestEnv()) {
+            env.fake.on("POST", "/functions/v1/admin-send-password-reset", 429,
+                    "{\"error\":\"Too many reset requests. Please wait a moment and try again.\"}");
+
+            AuthException error = assertThrows(AuthException.class,
+                    () -> service(env).requestPasswordReset("ada@x.test"));
+
+            assertEquals("Too many reset requests. Please wait a moment and try again.", error.getMessage());
+        }
+    }
+
+    @Test
+    void explainsWhenTheBrandedResetFunctionHasNotBeenUpdated() {
+        try (TestEnv env = new TestEnv()) {
+            env.fake.on("POST", "/functions/v1/admin-send-password-reset", 400,
+                    "{\"error\":\"A valid user_id is required.\"}");
+
+            AuthException error = assertThrows(AuthException.class,
+                    () -> service(env).requestPasswordReset("ada@x.test"));
+
+            assertTrue(error.getMessage().contains("outdated or not deployed"));
+        }
+    }
+
+    @Test
+    void explainsWhenPasswordResetRateLimitMigrationIsMissing() {
+        try (TestEnv env = new TestEnv()) {
+            env.fake.on("POST", "/functions/v1/admin-send-password-reset", 503,
+                    "{\"error\":\"Password recovery is temporarily unavailable.\"}");
+
+            AuthException error = assertThrows(AuthException.class,
+                    () -> service(env).requestPasswordReset("ada@x.test"));
+
+            assertTrue(error.getMessage().contains("Apply migration 048"));
+        }
+    }
+
+    @Test
+    void explainsWhenBrandedEmailDeliveryFails() {
+        try (TestEnv env = new TestEnv()) {
+            env.fake.on("POST", "/functions/v1/admin-send-password-reset", 502,
+                    "{\"error\":\"The branded password reset email could not be delivered.\"}");
+
+            AuthException error = assertThrows(AuthException.class,
+                    () -> service(env).requestPasswordReset("ada@x.test"));
+
+            assertTrue(error.getMessage().contains("Resend API key"));
+        }
+    }
+
+    @Test
     void missingProfileIsRejected() {
         try (TestEnv env = new TestEnv()) {
             env.sessions.clear();

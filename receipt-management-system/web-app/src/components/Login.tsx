@@ -13,6 +13,7 @@ import {
 import { desktopBridgeError, desktopRequest } from '../api/desktop';
 import { useAuth } from '../auth/AuthProvider';
 import { LoginBackground3D } from './LoginBackground3D';
+import { ModalDialog } from './ModalDialog';
 import { ModuleSelect } from './ModuleSelect';
 
 interface CompanyOption {
@@ -36,6 +37,10 @@ export function Login() {
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [resetDialogOpen, setResetDialogOpen] = useState(false);
+  const [resetEmail, setResetEmail] = useState('');
+  const [resetSubmitting, setResetSubmitting] = useState(false);
+  const [resetMessage, setResetMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [registrationRole, setRegistrationRole] = useState<RegistrationRole>('encoder');
   const [fullName, setFullName] = useState('');
   const [company, setCompany] = useState('');
@@ -71,6 +76,30 @@ export function Login() {
       await signIn(email, password);
     } finally {
       setSubmitting(false);
+    }
+  }
+
+  async function handlePasswordReset(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setResetMessage(null);
+    setResetSubmitting(true);
+    const normalizedEmail = resetEmail.trim();
+    try {
+      await desktopRequest<void>('/api/v1/password-reset', {
+        method: 'POST',
+        body: { email: normalizedEmail },
+      });
+      setResetMessage({
+        type: 'success',
+        text: `If an account exists for ${normalizedEmail}, a password reset link will be sent to that address.`,
+      });
+    } catch (error) {
+      setResetMessage({
+        type: 'error',
+        text: error instanceof Error ? error.message : 'Could not request a password reset. Please try again.',
+      });
+    } finally {
+      setResetSubmitting(false);
     }
   }
 
@@ -240,6 +269,21 @@ export function Login() {
                       : <Eye aria-hidden="true" size={18} />}
                   </button>
                 </span>
+
+                <div className="login-password-help">
+                  <button
+                    className="login-forgot-link"
+                    type="button"
+                    disabled={busy || bridgeUnavailable}
+                    onClick={() => {
+                      setResetEmail(email.trim());
+                      setResetMessage(null);
+                      setResetDialogOpen(true);
+                    }}
+                  >
+                    Forgot Password?
+                  </button>
+                </div>
 
                 <div className="login-actions">
                   <button
@@ -443,6 +487,54 @@ export function Login() {
           )}
         </div>
       </section>
+      {resetDialogOpen && (
+        <ModalDialog
+          labelledBy="login-reset-title"
+          className="login-forgot-dialog"
+          onClose={() => setResetDialogOpen(false)}
+        >
+          <h2 className="login-forgot-title" id="login-reset-title">Reset your password</h2>
+          <p className="login-forgot-copy">
+            We’ll send a secure reset link to this email if it belongs to a BRED account.
+          </p>
+          <form className="login-forgot-form" onSubmit={(event) => void handlePasswordReset(event)}>
+            <label htmlFor="reset-email">Email address</label>
+            <span className="login-input-wrap">
+              <Mail aria-hidden="true" size={18} />
+              <input
+                autoComplete="email"
+                id="reset-email"
+                name="reset-email"
+                type="email"
+                value={resetEmail}
+                onChange={(event) => setResetEmail(event.target.value)}
+                maxLength={254}
+                required
+              />
+            </span>
+            {resetMessage && (
+              <p
+                className={`login-reset-feedback login-reset-feedback-${resetMessage.type}`}
+                role={resetMessage.type === 'error' ? 'alert' : 'status'}
+              >
+                {resetMessage.text}
+              </p>
+            )}
+            <div className="login-actions login-forgot-actions">
+              <button
+                className="login-secondary-button"
+                type="button"
+                onClick={() => setResetDialogOpen(false)}
+              >
+                Cancel
+              </button>
+              <button className="login-primary-button" type="submit" disabled={resetSubmitting}>
+                {resetSubmitting ? 'Sending…' : 'Send reset link'}
+              </button>
+            </div>
+          </form>
+        </ModalDialog>
+      )}
     </main>
   );
 }

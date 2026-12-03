@@ -2,3 +2,6 @@ project_id = "bred"
 
 [functions.register-account]
 verify_jwt = false
+
+[functions.admin-send-password-reset]
+verify_jwt = false

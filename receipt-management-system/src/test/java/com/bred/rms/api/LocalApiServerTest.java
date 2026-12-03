@@ -139,6 +139,30 @@ class LocalApiServerTest {
     }
 
     @Test
+    void requestsPasswordRecoveryBeforeSignInAndValidatesTheEmail() throws Exception {
+        FakeBackend backend = new FakeBackend();
+        try (LocalApiServer api = LocalApiServer.startForTesting(backend)) {
+            LocalApiServer.RendererBootstrap bootstrap = api.rendererBootstrap();
+            URI origin = URI.create(bootstrap.origin());
+
+            HttpResponse<String> sent = send(apiRequest(origin, bootstrap.token(), "/api/v1/password-reset")
+                    .header("Content-Type", "application/json")
+                    .POST(HttpRequest.BodyPublishers.ofString("{\"email\":\" user@example.test \"}"))
+                    .build());
+            assertEquals(204, sent.statusCode());
+            assertEquals("user@example.test", backend.passwordResetEmail);
+            assertNull(backend.current());
+
+            HttpResponse<String> invalid = send(apiRequest(origin, bootstrap.token(), "/api/v1/password-reset")
+                    .header("Content-Type", "application/json")
+                    .POST(HttpRequest.BodyPublishers.ofString("{\"email\":\"not-an-email\"}"))
+                    .build());
+            assertEquals(400, invalid.statusCode());
+            assertEquals("user@example.test", backend.passwordResetEmail);
+        }
+    }
+
+    @Test
     void servesWorkspaceDataAndEnforcesModuleRoles() throws Exception {
         FakeBackend backend = new FakeBackend();
         backend.current = backend.user;
@@ -389,6 +413,7 @@ class LocalApiServerTest {
         private String lastModuleAction;
         private char[] passwordReference;
         private char[] registrationPassword;
+        private String passwordResetEmail;
         private User current;
 
         @Override public User login(String email, char[] password) throws AuthException {
@@ -410,6 +435,10 @@ class LocalApiServerTest {
         @Override public void registerAccount(String fullName, String email, Role role, UUID companyId,
                                               String companyName, char[] password) {
             registrationPassword = password;
+        }
+
+        @Override public void requestPasswordReset(String email) {
+            passwordResetEmail = email;
         }
 
         @Override public LocalApiServer.DashboardData dashboard() {
