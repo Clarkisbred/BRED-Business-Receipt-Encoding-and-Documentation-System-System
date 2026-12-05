@@ -47,7 +47,7 @@ public final class ThemeManager {
     public enum Appearance {
         DEFAULT("Default"),
         BREDUCK_SIGNATURE("BreDuck's Signature"),
-        DUTERTES_SIGNATURE("Duterte for 2028"),
+        DUTERTES_SIGNATURE("CC's Botanique"),
         SHRIMPS_AUCLAIR("Shrimp's Auclair"),
         COSMIC_VIOLET("Cosmic Violet"),
         CHILLI_PEPPER_RED("Chilli Pepper Red"),
