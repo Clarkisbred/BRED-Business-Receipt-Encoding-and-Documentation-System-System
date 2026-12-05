@@ -147,7 +147,16 @@ button:disabled {
   background: transparent;
   border: 1px solid transparent;
   border-radius: 9px;
-  transition: color 140ms ease, background-color 160ms ease, border-color 160ms ease, box-shadow 160ms ease;
+  transition:
+    color 140ms ease,
+    background-color 160ms ease,
+    border-color 160ms ease,
+    box-shadow 160ms ease,
+    transform 140ms ease;
+}
+
+.nav-item:active {
+  transform: scale(0.985);
 }
 
 .nav-item svg {
@@ -344,6 +353,23 @@ button:disabled {
   max-width: 1600px;
   margin: 0 auto;
   padding: 24px;
+}
+
+.workspace-view-transition,
+.ducky-page:not([hidden]) {
+  animation: workspace-view-enter 200ms cubic-bezier(0.2, 0.75, 0.25, 1) both;
+}
+
+@keyframes workspace-view-enter {
+  from {
+    opacity: 0;
+    transform: translateY(7px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
 .page-heading {
@@ -918,6 +944,7 @@ tbody td:nth-child(3) {
   cursor: pointer;
   font: inherit;
   font-size: 13px;
+  transition: color 140ms ease, border-color 160ms ease, background-color 160ms ease;
 }
 
 .receipt-register-tabs button.is-selected {
@@ -1646,6 +1673,7 @@ tbody td:nth-child(3) {
   place-items: center;
   padding: 24px;
   background: rgb(10 17 28 / 58%);
+  animation: modal-backdrop-enter 150ms ease-out both;
 }
 
 .app-modal-dialog {
@@ -1659,6 +1687,24 @@ tbody td:nth-child(3) {
   overscroll-behavior: contain;
   scrollbar-gutter: stable;
   box-shadow: 0 20px 60px rgb(10 17 28 / 24%);
+  animation: modal-dialog-enter 190ms cubic-bezier(0.2, 0.8, 0.25, 1) both;
+}
+
+@keyframes modal-backdrop-enter {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes modal-dialog-enter {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.985);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
 }
 
 .app-modal-dialog.delete-confirmation-modal {
@@ -2076,6 +2122,16 @@ tbody td:nth-child(3) {
   border: 1px solid var(--line);
   border-radius: 8px;
   font-size: 12px;
+  transition:
+    color 140ms ease,
+    background-color 160ms ease,
+    border-color 160ms ease,
+    transform 140ms ease;
+}
+
+.module-category-button:active,
+.module-report-tab:active {
+  transform: translateY(1px);
 }
 
 .module-category-button small {
@@ -5381,6 +5437,15 @@ tbody td:nth-child(3) {
   font-size: 12px;
   font-weight: 600;
   cursor: pointer;
+  transition:
+    color 140ms ease,
+    background-color 160ms ease,
+    border-color 160ms ease,
+    transform 140ms ease;
+}
+
+.construction-tab:active {
+  transform: translateY(1px);
 }
 
 .construction-tab:hover,

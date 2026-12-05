@@ -138,19 +138,21 @@ export function App() {
         </header>
 
         <main className="workspace-content">
-          {activeModule === 'DASHBOARD'
-            ? <Dashboard />
-            : activeModule === 'MESSAGES'
-            ? <MessagesWorkspace currentUserId={profile.id} currentUserRole={profile.role} />
-              : activeModule === 'CONSTRUCTION'
-                ? <ConstructionWorkspace key={activeModule} />
-                : activeModule === 'BILLING_FINANCE'
-                  ? <ConstructionWorkspace key={activeModule} view="billing" />
-                  : activeModule === 'ROYALTIES'
-                    ? <ConstructionWorkspace key={activeModule} view="royalties" />
-              : activeModule !== 'DUCKY'
-                ? <ModuleWorkspace module={activeModule} />
-                : null}
+          <div key={activeModule} className="workspace-view-transition">
+            {activeModule === 'DASHBOARD'
+              ? <Dashboard />
+              : activeModule === 'MESSAGES'
+                ? <MessagesWorkspace currentUserId={profile.id} currentUserRole={profile.role} />
+                : activeModule === 'CONSTRUCTION'
+                  ? <ConstructionWorkspace view="construction" />
+                  : activeModule === 'BILLING_FINANCE'
+                    ? <ConstructionWorkspace view="billing" />
+                    : activeModule === 'ROYALTIES'
+                      ? <ConstructionWorkspace view="royalties" />
+                      : activeModule !== 'DUCKY'
+                        ? <ModuleWorkspace module={activeModule} />
+                        : null}
+          </div>
           <DuckyWorkspace
             active={activeModule === 'DUCKY'}
             userId={profile.id}

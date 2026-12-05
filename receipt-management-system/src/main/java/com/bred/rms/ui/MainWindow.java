@@ -113,7 +113,7 @@ public final class MainWindow extends JFrame {
         SwingUtilities.invokeLater(this::showPreviousInstallResult);
     }
 
-    /** Hides to the system tray on close instead of exiting. Falls back to normal exit if no tray exists. */
+    /** Keeps tray controls available while the window is open. Closing the window exits BRED. */
     private void installTray() {
         if (!SystemTray.isSupported()) return;
 
@@ -143,9 +143,8 @@ public final class MainWindow extends JFrame {
 
         try {
             SystemTray.getSystemTray().add(tray);
-            setDefaultCloseOperation(HIDE_ON_CLOSE); // only now is it safe to hide
         } catch (AWTException e) {
-            // tray unavailable: keep EXIT_ON_CLOSE
+            // Tray unavailable; the window still exits normally when closed.
         }
     }
 
