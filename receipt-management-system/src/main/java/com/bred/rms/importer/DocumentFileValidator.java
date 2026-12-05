@@ -15,6 +15,12 @@ import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.Iterator;
+import java.util.Enumeration;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipFile;
+import com.fasterxml.jackson.databind.DeserializationFeature;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 
 /** Validates the selected extension against file signatures and enforces a per-file size limit. */
 public final class DocumentFileValidator {
@@ -23,6 +29,10 @@ public final class DocumentFileValidator {
             (byte) 0xA1, (byte) 0xB1, 0x1A, (byte) 0xE1};
     private static final byte[] PNG_HEADER = {(byte) 0x89, 'P', 'N', 'G', 13, 10, 26, 10};
     private static final long MAX_IMAGE_PIXELS = 30_000_000;
+    private static final long MAX_ARCHIVE_EXPANSION_BYTES = 100L * 1024 * 1024;
+    private static final int MAX_ARCHIVE_ENTRIES = 10_000;
+    private static final ObjectMapper JSON = new ObjectMapper()
+            .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS);
     private final long maximumBytes;
 
     public DocumentFileValidator() {
@@ -40,7 +50,7 @@ public final class DocumentFileValidator {
         }
         DocumentFileType extension = DocumentFileType.fromFilename(file.getFileName().toString())
                 .orElseThrow(() -> new DocumentImportException(
-                        "Unsupported document type. Use xlsx, xls, csv, pdf, png, jpg, jpeg, bmp, tif, or tiff."));
+                        "Unsupported document type. Use Excel, CSV, PDF, Word, PowerPoint, text, JSON, or supported image files."));
         try {
             long size = Files.size(file);
             if (size > maximumBytes) {
@@ -54,7 +64,11 @@ public final class DocumentFileValidator {
                 case XLSX -> startsWithZip(header);
                 case XLS -> startsWith(header, OLE_HEADER);
                 case CSV -> isUtf8TextCsv(file, size, maximumBytes);
+                case TEXT, MARKDOWN -> isUtf8Text(file, size, maximumBytes);
+                case JSON -> isValidJson(file);
                 case PDF -> startsWith(header, "%PDF-".getBytes(StandardCharsets.US_ASCII));
+                case DOCX -> isOpenXmlDocument(file, "word/document.xml");
+                case PPTX -> isOpenXmlDocument(file, "ppt/presentation.xml");
                 case PNG -> startsWith(header, PNG_HEADER);
                 case JPG, JPEG -> header.length >= 3 && (header[0] & 0xff) == 0xff
                         && (header[1] & 0xff) == 0xd8 && (header[2] & 0xff) == 0xff;
@@ -78,6 +92,45 @@ public final class DocumentFileValidator {
 
     public long maximumBytes() {
         return maximumBytes;
+    }
+
+    private static boolean isUtf8Text(Path file, long size, long maximumBytes) throws IOException {
+        if (size == 0) return true;
+        if (size > maximumBytes) return false;
+        byte[] content = Files.readAllBytes(file);
+        try {
+            String decoded = StandardCharsets.UTF_8.newDecoder()
+                    .onMalformedInput(CodingErrorAction.REPORT)
+                    .onUnmappableCharacter(CodingErrorAction.REPORT)
+                    .decode(ByteBuffer.wrap(content)).toString();
+            return decoded.codePoints().noneMatch(codePoint -> Character.isISOControl(codePoint)
+                    && codePoint != '\n' && codePoint != '\r' && codePoint != '\t' && codePoint != '\f');
+        } catch (CharacterCodingException e) {
+            return false;
+        }
+    }
+
+    private static boolean isValidJson(Path file) throws IOException {
+        JsonNode value = JSON.readTree(file.toFile());
+        return value != null;
+    }
+
+    private static boolean isOpenXmlDocument(Path file, String requiredDocumentEntry) {
+        try (ZipFile archive = new ZipFile(file.toFile())) {
+            Enumeration<? extends ZipEntry> entries = archive.entries();
+            int entryCount = 0;
+            long expandedBytes = 0;
+            while (entries.hasMoreElements()) {
+                ZipEntry entry = entries.nextElement();
+                if (++entryCount > MAX_ARCHIVE_ENTRIES || entry.getSize() < 0) return false;
+                expandedBytes = Math.addExact(expandedBytes, entry.getSize());
+                if (expandedBytes > MAX_ARCHIVE_EXPANSION_BYTES) return false;
+            }
+            return archive.getEntry("[Content_Types].xml") != null
+                    && archive.getEntry(requiredDocumentEntry) != null;
+        } catch (IOException | ArithmeticException e) {
+            return false;
+        }
     }
 
     private static boolean isUtf8TextCsv(Path file, long size, long maximumBytes) throws IOException {

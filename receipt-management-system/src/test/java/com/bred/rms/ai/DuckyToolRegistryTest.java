@@ -49,7 +49,7 @@ class DuckyToolRegistryTest {
         assertTrue(result.content().contains("RCPT-SECRET-7"));
         assertFalse(result.content().contains("TIN-PRIVATE-123"));
         assertFalse(result.content().contains("Private address"));
-        assertEquals(16, registry.definitions().size());
+        assertEquals(18, registry.definitions().size());
     }
 
     @Test
@@ -168,7 +168,7 @@ class DuckyToolRegistryTest {
         DuckyToolRegistry registry = new DuckyToolRegistry(fixture.context, ignored -> { },
                 openedReceipt::set, () -> formOpenedOnEdt.set(javax.swing.SwingUtilities.isEventDispatchThread()));
 
-        assertEquals(3, registry.definitions(DuckyPermission.ASK).size());
+        assertEquals(5, registry.definitions(DuckyPermission.ASK).size());
         assertTrue(registry.definitions(DuckyPermission.ASK).stream()
                 .noneMatch(tool -> tool.name().equals("searchReceipts")));
         registry.execute("openReceiptEntry", JSON.readTree("{}"), DuckyPermission.ASK);
@@ -208,6 +208,49 @@ class DuckyToolRegistryTest {
         assertEquals(fixture.user.companyId(), saved.companyId());
         assertEquals(supplier.id(), saved.supplierId());
         assertEquals(saved.id(), openedReceipt.get());
+    }
+
+    @Test
+    void supplierAndProjectCreationRequireCompletePreviewAndExplicitConfirmation() throws Exception {
+        Fixture fixture = new Fixture(approvedUser());
+        DuckyToolRegistry registry = fixture.registry();
+        var supplierRequest = JSON.readTree("""
+                {"businessName":"Northwind Office","tin":"TIN-204","address":"12 Main Street",
+                 "contactNumber":"555-0100","taxClassification":"VAT_REGISTERED"}
+                """);
+        var projectRequest = JSON.readTree("""
+                {"name":"River Bridge","code":"RB-27","fundSource":"Infrastructure"}
+                """);
+
+        var declinedSupplier = registry.execute("createSupplierFromChat", supplierRequest, DuckyPermission.ASK,
+                (title, details) -> {
+                    assertEquals("Create this supplier in BRED?", title);
+                    assertTrue(details.contains("TIN: TIN-204"));
+                    assertTrue(details.contains("Tax classification: VAT_REGISTERED"));
+                    return false;
+                });
+        var declinedProject = registry.execute("createProjectFromChat", projectRequest, DuckyPermission.ASK,
+                (title, details) -> {
+                    assertEquals("Create this project in BRED?", title);
+                    assertTrue(details.contains("Project code: RB-27"));
+                    assertTrue(details.contains("Fund source: Infrastructure"));
+                    return false;
+                });
+        assertTrue(declinedSupplier.content().contains("confirmation was declined"));
+        assertTrue(declinedProject.content().contains("confirmation was declined"));
+        assertTrue(fixture.suppliers.data.isEmpty());
+        assertTrue(fixture.projects.data.isEmpty());
+
+        var savedSupplier = registry.execute("createSupplierFromChat", supplierRequest, DuckyPermission.ASK,
+                (title, details) -> true);
+        var savedProject = registry.execute("createProjectFromChat", projectRequest, DuckyPermission.ASK,
+                (title, details) -> true);
+        assertTrue(savedSupplier.content().contains("Northwind Office"));
+        assertTrue(savedProject.content().contains("River Bridge"));
+        assertEquals("VAT_REGISTERED", fixture.suppliers.data.values().iterator().next().taxClassification());
+        assertEquals("RB-27", fixture.projects.data.values().iterator().next().code());
+        assertTrue(DuckyToolRegistry.isSensitiveWriteAction("createSupplierFromChat"));
+        assertTrue(DuckyToolRegistry.isSensitiveWriteAction("createProjectFromChat"));
     }
 
     @Test

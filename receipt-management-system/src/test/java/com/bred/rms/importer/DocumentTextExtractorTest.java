@@ -9,6 +9,8 @@ import org.apache.poi.hssf.usermodel.HSSFWorkbook;
 import org.apache.poi.ss.usermodel.CellStyle;
 import org.apache.poi.ss.usermodel.Workbook;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
+import org.apache.poi.xslf.usermodel.XMLSlideShow;
+import org.apache.poi.xwpf.usermodel.XWPFDocument;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -98,6 +100,52 @@ class DocumentTextExtractorTest {
                 .extract(csv, DocumentFileType.CSV, temporaryDirectory);
         assertTrue(extracted.text().contains("Headings: Receipt No | Supplier | Item | Qty | Price"));
         assertTrue(extracted.text().contains("Row 2: Receipt No=R-1 | Supplier=Store | Item=Paper, A4"));
+    }
+
+    @Test
+    void extractsWordPowerPointTextMarkdownAndJson() throws Exception {
+        DocumentTextExtractor extractor = new DocumentTextExtractor(noOcr());
+        DocumentFileValidator validator = new DocumentFileValidator();
+
+        Path word = temporaryDirectory.resolve("project.docx");
+        try (XWPFDocument document = new XWPFDocument();
+             OutputStream output = Files.newOutputStream(word)) {
+            document.createParagraph().createRun().setText("Project name: River Bridge");
+            var table = document.createTable(1, 2);
+            table.getRow(0).getCell(0).setText("Project code");
+            table.getRow(0).getCell(1).setText("RB-27");
+            document.write(output);
+        }
+        assertEquals(DocumentFileType.DOCX, validator.validate(word));
+        String wordText = extractor.extract(word, DocumentFileType.DOCX, temporaryDirectory).text();
+        assertTrue(wordText.contains("Project name: River Bridge"));
+        assertTrue(wordText.contains("Project code | RB-27"));
+
+        Path slides = temporaryDirectory.resolve("project.pptx");
+        try (XMLSlideShow presentation = new XMLSlideShow();
+             OutputStream output = Files.newOutputStream(slides)) {
+            var slide = presentation.createSlide();
+            slide.createTextBox().setText("Project code: RB-27");
+            presentation.write(output);
+        }
+        assertEquals(DocumentFileType.PPTX, validator.validate(slides));
+        assertTrue(extractor.extract(slides, DocumentFileType.PPTX, temporaryDirectory)
+                .text().contains("Project code: RB-27"));
+
+        Path markdown = temporaryDirectory.resolve("project.md");
+        Files.writeString(markdown, "# River Bridge\nProject code: RB-27", StandardCharsets.UTF_8);
+        assertEquals(DocumentFileType.MARKDOWN, validator.validate(markdown));
+        assertTrue(extractor.extract(markdown, DocumentFileType.MARKDOWN, temporaryDirectory)
+                .text().contains("# River Bridge"));
+
+        Path json = temporaryDirectory.resolve("supplier.json");
+        Files.writeString(json, "{\"businessName\":\"Acme\",\"tin\":\"123-456\"}", StandardCharsets.UTF_8);
+        assertEquals(DocumentFileType.JSON, validator.validate(json));
+        assertTrue(extractor.extract(json, DocumentFileType.JSON, temporaryDirectory).text()
+                .contains("\"businessName\":\"Acme\""));
+
+        Files.writeString(json, "{} trailing", StandardCharsets.UTF_8);
+        assertThrows(DocumentImportException.class, () -> validator.validate(json));
     }
 
     @Test

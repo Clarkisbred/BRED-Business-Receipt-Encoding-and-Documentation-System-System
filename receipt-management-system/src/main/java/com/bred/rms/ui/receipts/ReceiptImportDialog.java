@@ -2,6 +2,7 @@ package com.bred.rms.ui.receipts;
 
 import com.bred.rms.importer.DocumentImportException;
 import com.bred.rms.importer.DocumentImportService;
+import com.bred.rms.importer.DocumentFileType;
 import com.bred.rms.importer.ImportSessionModel;
 import com.bred.rms.importer.ImportedDocument;
 import com.bred.rms.importer.ReceiptCandidate;
@@ -195,11 +196,11 @@ public final class ReceiptImportDialog extends JDialog {
 
     private void chooseDocuments() {
         JFileChooser chooser = new JFileChooser();
-        chooser.setDialogTitle("Select receipt documents");
+        chooser.setDialogTitle("Select documents for receipt extraction");
         chooser.setMultiSelectionEnabled(true);
         chooser.setFileFilter(new FileNameExtensionFilter(
-                "Receipts (xlsx, xls, csv, pdf, png, jpg, jpeg, bmp, tif, tiff)",
-                "xlsx", "xls", "csv", "pdf", "png", "jpg", "jpeg", "bmp", "tif", "tiff"));
+                "Documents and data (PDF, images, Excel, Word, slides, text, JSON)",
+                DocumentFileType.extensions().toArray(String[]::new)));
         if (chooser.showOpenDialog(this) != JFileChooser.APPROVE_OPTION) return;
         FileSelection selectedFiles = selectedFiles(chooser);
         if (selectedFiles.paths().isEmpty()) return;

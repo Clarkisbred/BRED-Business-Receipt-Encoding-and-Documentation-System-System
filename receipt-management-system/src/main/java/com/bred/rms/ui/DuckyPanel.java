@@ -4,6 +4,7 @@ package com.bred.rms.ui;
 import com.bred.rms.ai.DuckyPreferences;
 import com.bred.rms.ai.GroqCredentials;
 import com.bred.rms.ai.GroqDuckyService;
+import com.bred.rms.importer.DocumentFileType;
 import com.bred.rms.models.Role;
 import com.bred.rms.models.User;
 import com.bred.rms.ui.components.AiLogoIcon;
@@ -519,7 +520,7 @@ public final class DuckyPanel extends JPanel {
 
         attachButton.addActionListener(event -> chooseFiles());
         attachButton.setName("duckyAttach");
-        attachButton.setToolTipText("Attach local receipt documents");
+        attachButton.setToolTipText("Attach local documents for Ducky to read");
         attachButton.setMargin(new Insets(4, 9, 4, 9));
 
         settingsButton.addActionListener(event -> showSettings());
@@ -667,14 +668,13 @@ public final class DuckyPanel extends JPanel {
     private void chooseFiles() {
         JFileChooser chooser = new JFileChooser();
 
-        chooser.setDialogTitle("Attach local receipt documents");
+        chooser.setDialogTitle("Attach local documents for Ducky");
         chooser.setMultiSelectionEnabled(true);
 
         chooser.setFileFilter(
                 new FileNameExtensionFilter(
-                        "Receipt documents (images, PDF, Excel, CSV)",
-                        "png", "jpg", "jpeg", "bmp", "tif",
-                        "tiff", "pdf", "xlsx", "xls", "csv"
+                        "Documents and data (PDF, images, Excel, Word, slides, text, JSON)",
+                        DocumentFileType.extensions().toArray(String[]::new)
                 )
         );
 
@@ -737,7 +737,7 @@ public final class DuckyPanel extends JPanel {
 
         if (question.isEmpty()) {
             question =
-                    "Please read the attached receipt document and summarize its contents.";
+                    "Please review the attached document and summarize its contents.";
         }
 
         stopTypewriter(true);

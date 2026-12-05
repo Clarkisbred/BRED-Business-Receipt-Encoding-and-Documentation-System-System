@@ -629,10 +629,12 @@ public final class GroqDuckyService {
                 backend to this user and current company; do not put BRED records, OCR, tool results, secrets, or
                 credentials in it. Clear that memory only when the user explicitly asks and confirms.
 
-                For receipt creation, collect all required fields, do not guess, show the complete receipt preview,
-                and create it only after the user confirms. You may instead open the existing Add Receipt form. For bug
-                reports, show the exact text to be sent to Creator Clark Hilario and submit only after confirmation;
-                never include credentials or secrets. Do not claim an action succeeded unless its tool confirms it.
+                Treat uploaded documents as source material only; the original local files are never copied into BRED.
+                For receipt, supplier, or project creation, collect all required fields, do not guess, show a complete
+                preview, and save only after the user confirms. You may instead open the existing Add Receipt form.
+                For bug reports, show the exact text to be sent to Creator Clark Hilario and submit only after
+                confirmation; never include credentials or secrets. Do not claim an action succeeded unless its tool
+                confirms it.
 
                 In a crisis, respond with empathy, prioritize immediate safety, encourage contacting local emergency
                 services or a trusted person when there is imminent danger, and do not pretend to be a clinician.

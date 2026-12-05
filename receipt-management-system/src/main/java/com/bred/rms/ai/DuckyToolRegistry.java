@@ -39,7 +39,8 @@ public final class DuckyToolRegistry {
     private static final int DEFAULT_LIMIT = 5;
     private static final int MAX_LIMIT = 10;
     private static final java.util.Set<String> SAFE_ACTIONS = java.util.Set.of(
-            "openReceiptEntry", "createReceiptFromChat", "submitBugReport");
+            "openReceiptEntry", "createReceiptFromChat", "createSupplierFromChat",
+            "createProjectFromChat", "submitBugReport");
 
     private final AppContext context;
     private final Consumer<Module> navigate;
@@ -91,7 +92,10 @@ public final class DuckyToolRegistry {
     }
 
     static boolean isSensitiveWriteAction(String name) {
-        return "createReceiptFromChat".equals(name) || "submitBugReport".equals(name);
+        return "createReceiptFromChat".equals(name)
+                || "createSupplierFromChat".equals(name)
+                || "createProjectFromChat".equals(name)
+                || "submitBugReport".equals(name);
     }
 
     public ToolResult execute(String name, JsonNode arguments, DuckyPermission permission) {
@@ -114,6 +118,8 @@ public final class DuckyToolRegistry {
         return switch (name) {
             case "openReceiptEntry" -> openReceiptEntry(arguments);
             case "createReceiptFromChat" -> createReceiptFromChat(arguments, confirmation);
+            case "createSupplierFromChat" -> createSupplierFromChat(arguments, confirmation);
+            case "createProjectFromChat" -> createProjectFromChat(arguments, confirmation);
             case "submitBugReport" -> submitBugReport(arguments, confirmation);
             case "searchReceipts" -> searchReceipts(arguments);
             case "getReceiptDetails" -> getReceiptDetails(arguments);
@@ -304,6 +310,61 @@ public final class DuckyToolRegistry {
         Receipt saved = context.receipts.save(draft);
         if (openReceipt != null) invokeOnEventThread(() -> openReceipt.accept(saved.id()));
         return new ToolResult("Receipt " + safe(saved.receiptNo()) + " was saved in BRED.", "", false);
+    }
+
+    private ToolResult createSupplierFromChat(JsonNode args,
+                                              GroqDuckyService.DisclosureConfirmation confirmation) {
+        only(args, "businessName", "tin", "address", "contactNumber", "taxClassification");
+        requireModuleAccess(Module.SUPPLIERS);
+        String businessName = text(args, "businessName", 1, 200);
+        String tin = text(args, "tin", 1, 100);
+        String address = optionalText(args, "address", 500);
+        String contactNumber = optionalText(args, "contactNumber", 100);
+        String taxClassification = optionalText(args, "taxClassification", 30);
+        if (taxClassification.isBlank()) taxClassification = "UNCLASSIFIED";
+        Supplier draft = new Supplier(null, businessName, tin, address, contactNumber, taxClassification);
+
+        String preview = "Review these supplier details. BRED will save them only after you confirm.\n\n"
+                + "Business name: " + previewValue(draft.businessName()) + "\n"
+                + "TIN: " + previewValue(draft.tin()) + "\n"
+                + "Address: " + previewValue(draft.address()) + "\n"
+                + "Contact number: " + previewValue(draft.contactNumber()) + "\n"
+                + "Tax classification: " + draft.taxClassification();
+        if (confirmation == null || !confirmation.confirm("Create this supplier in BRED?", preview)) {
+            return new ToolResult("The supplier was not created because confirmation was declined.", "", false);
+        }
+        Supplier saved = context.suppliers.save(draft);
+        return new ToolResult("Supplier " + safe(saved.businessName()) + " was saved in BRED.", "", false);
+    }
+
+    private ToolResult createProjectFromChat(JsonNode args,
+                                             GroqDuckyService.DisclosureConfirmation confirmation) {
+        only(args, "name", "code", "fundSource");
+        requireModuleAccess(Module.PROJECTS);
+        String name = text(args, "name", 1, 200);
+        String code = text(args, "code", 1, 100);
+        String fundSource = optionalText(args, "fundSource", 200);
+        Project draft = new Project(null, name, code, fundSource,
+                BigDecimal.ZERO.setScale(2), BigDecimal.ZERO.setScale(2));
+
+        String preview = "Review these project details. BRED will save them only after you confirm.\n\n"
+                + "Project name: " + previewValue(draft.name()) + "\n"
+                + "Project code: " + previewValue(draft.code()) + "\n"
+                + "Fund source: " + previewValue(draft.fundSource());
+        if (confirmation == null || !confirmation.confirm("Create this project in BRED?", preview)) {
+            return new ToolResult("The project was not created because confirmation was declined.", "", false);
+        }
+        Project saved = context.projects.save(draft);
+        return new ToolResult("Project " + safe(saved.name()) + " was saved in BRED.", "", false);
+    }
+
+    private User requireModuleAccess(Module module) {
+        User user = requireAuthorizedUser();
+        if (!AccessPolicy.modulesFor(user.role()).contains(module)) {
+            throw new IllegalArgumentException("Your account cannot create " + module.title().toLowerCase(Locale.ROOT)
+                    + ".");
+        }
+        return user;
     }
 
     private ToolResult submitBugReport(JsonNode args, GroqDuckyService.DisclosureConfirmation confirmation) {
@@ -564,6 +625,8 @@ public final class DuckyToolRegistry {
         tools.add(tool("openReceiptEntry", "Open BRED's validated Add Receipt form for the user to complete and save.",
                 fields()));
         tools.add(createReceiptDefinition());
+        tools.add(createSupplierDefinition());
+        tools.add(createProjectDefinition());
         tools.add(tool("submitBugReport",
                 "Prepare a text-only bug report for Creator Clark Hilario. Always show the exact report and ask "
                         + "the user to confirm before submitting it. Never include credentials or secrets.",
@@ -637,6 +700,40 @@ public final class DuckyToolRegistry {
                 schema);
     }
 
+    private static GroqChatClient.ToolDefinition createSupplierDefinition() {
+        ObjectNode schema = JSON.createObjectNode().put("type", "object");
+        ObjectNode properties = schema.putObject("properties");
+        properties.putObject("businessName").put("type", "string").put("description", "Supplier business name");
+        properties.putObject("tin").put("type", "string").put("description", "Supplier TIN");
+        properties.putObject("address").put("type", "string").put("description", "Address, if present in the source");
+        properties.putObject("contactNumber").put("type", "string")
+                .put("description", "Contact number, if present in the source");
+        ObjectNode classification = properties.putObject("taxClassification").put("type", "string");
+        classification.putArray("enum").add("VAT_REGISTERED").add("NON_VAT")
+                .add("VAT_EXEMPT").add("UNCLASSIFIED");
+        schema.putArray("required").add("businessName").add("tin");
+        schema.put("additionalProperties", false);
+        return tool("createSupplierFromChat",
+                "Create a supplier with BRED's validated SupplierService only after collecting its business name "
+                        + "and TIN, showing every field in a preview, and obtaining explicit user confirmation. "
+                        + "Never guess missing values.", schema);
+    }
+
+    private static GroqChatClient.ToolDefinition createProjectDefinition() {
+        ObjectNode schema = JSON.createObjectNode().put("type", "object");
+        ObjectNode properties = schema.putObject("properties");
+        properties.putObject("name").put("type", "string").put("description", "Project name");
+        properties.putObject("code").put("type", "string").put("description", "Project code");
+        properties.putObject("fundSource").put("type", "string")
+                .put("description", "Fund source, if present in the source");
+        schema.putArray("required").add("name").add("code");
+        schema.put("additionalProperties", false);
+        return tool("createProjectFromChat",
+                "Create a project with BRED's validated ProjectService only after collecting its name and code, "
+                        + "showing every field in a preview, and obtaining explicit user confirmation. "
+                        + "Never guess missing values.", schema);
+    }
+
     private static GroqChatClient.ToolDefinition tool(String name, String description, ObjectNode parameters) {
         return new GroqChatClient.ToolDefinition(name, description, parameters);
     }
@@ -680,6 +777,22 @@ public final class DuckyToolRegistry {
             throw new IllegalArgumentException(name + " must be between " + min + " and " + max + " characters.");
         }
         return text;
+    }
+
+    private static String optionalText(JsonNode args, String name, int max) {
+        JsonNode value = args.get(name);
+        if (value == null || value.isNull()) return "";
+        if (!value.isTextual()) throw new IllegalArgumentException(name + " must be text.");
+        String text = value.asText().trim();
+        if (text.length() > max) {
+            throw new IllegalArgumentException(name + " must be at most " + max + " characters.");
+        }
+        return text;
+    }
+
+    private static String previewValue(String value) {
+        return value == null || value.isBlank()
+                ? "(not provided)" : value.replaceAll("[\\p{Cntrl}]+", " ").trim();
     }
 
     private static int limit(JsonNode args) {

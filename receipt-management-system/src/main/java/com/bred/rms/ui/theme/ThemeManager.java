@@ -137,11 +137,7 @@ public final class ThemeManager {
 
     /** Sets and persists a custom accent color, or {@code null} to use the theme accent. */
     public static void setCustomAccent(Color selected) {
-        accentOverride = selected;
-        if (selected == null) PREFS.remove(KEY_ACCENT);
-        else PREFS.put(KEY_ACCENT, toHex(selected));
-        flushPreferences();
-        apply(dark);
+        apply(dark, appearance, selected);
     }
 
     /** Removes the custom accent and restores the selected theme accent. */
@@ -159,13 +155,16 @@ public final class ThemeManager {
         if (selected == null) {
             throw new IllegalArgumentException("selected");
         }
-        appearance = selected;
-        apply(dark);
+        apply(dark, selected, accentOverride);
     }
 
     /** Safe to call at startup or later; refreshes all open windows and notifies listeners. */
     public static void apply(boolean useDark) {
-        Runnable update = () -> applyOnEventDispatchThread(useDark);
+        apply(useDark, appearance, accentOverride);
+    }
+
+    private static void apply(boolean useDark, Appearance selectedAppearance, Color selectedAccent) {
+        Runnable update = () -> applyOnEventDispatchThread(useDark, selectedAppearance, selectedAccent);
         if (SwingUtilities.isEventDispatchThread()) {
             update.run();
             return;
@@ -183,51 +182,59 @@ public final class ThemeManager {
         }
     }
 
-    private static void applyOnEventDispatchThread(boolean useDark) {
+    private static void applyOnEventDispatchThread(boolean useDark, Appearance selectedAppearance,
+                                                   Color selectedAccent) {
         FlatAnimatedLafChange.showSnapshot();
-        dark = useDark;
-        PREFS.putBoolean(KEY_DARK, dark);
-        PREFS.put(KEY_APPEARANCE, appearance.name());
-        flushPreferences();
+        try {
+            dark = useDark;
+            appearance = selectedAppearance;
+            accentOverride = selectedAccent;
+            PREFS.putBoolean(KEY_DARK, dark);
+            PREFS.put(KEY_APPEARANCE, appearance.name());
+            if (accentOverride == null) PREFS.remove(KEY_ACCENT);
+            else PREFS.put(KEY_ACCENT, toHex(accentOverride));
+            flushPreferences();
 
-        Color accent = RmsColors.primaryAccent();
-        Map<String, String> defaults = new HashMap<>(Map.ofEntries(
-                Map.entry("@accentColor", toHex(accent)),
-                Map.entry("@background", toHex(RmsColors.background())),
-                Map.entry("@foreground", toHex(RmsColors.text())),
-                Map.entry("Component.focusColor", toHex(accent)),
-                Map.entry("Button.arc", "10"),
-                Map.entry("Component.arc", "10"),
-                Map.entry("TextComponent.arc", "8"),
-                Map.entry("ScrollBar.showButtons", "false"),
-                Map.entry("Component.borderColor", toHex(RmsColors.border())),
-                Map.entry("Table.background", toHex(RmsColors.surface())),
-                Map.entry("Table.foreground", toHex(RmsColors.text())),
-                Map.entry("Table.gridColor", toHex(RmsColors.border())),
-                Map.entry("Table.selectionBackground", toHex(RmsColors.primaryLight())),
-                Map.entry("Table.selectionForeground", toHex(RmsColors.text())),
-                Map.entry("Table.alternateRowColor", toHex(RmsColors.background())),
-                Map.entry("Table.rowHeight", "32"),
-                Map.entry("TableHeader.background", toHex(RmsColors.headerSurface())),
-                Map.entry("TableHeader.foreground", toHex(RmsColors.text())),
-                Map.entry("TableHeader.height", "36"),
-                Map.entry("TabbedPane.tabHeight", "34")));
-        if (appearance != Appearance.DEFAULT) {
-            defaults.put("List.selectionBackground", toHex(RmsColors.primaryLight()));
-            defaults.put("List.selectionForeground", toHex(RmsColors.text()));
+            Color accent = RmsColors.primaryAccent();
+            Map<String, String> defaults = new HashMap<>(Map.ofEntries(
+                    Map.entry("@accentColor", toHex(accent)),
+                    Map.entry("@background", toHex(RmsColors.background())),
+                    Map.entry("@foreground", toHex(RmsColors.text())),
+                    Map.entry("Component.focusColor", toHex(accent)),
+                    Map.entry("Button.arc", "10"),
+                    Map.entry("Component.arc", "10"),
+                    Map.entry("TextComponent.arc", "8"),
+                    Map.entry("ScrollBar.showButtons", "false"),
+                    Map.entry("Component.borderColor", toHex(RmsColors.border())),
+                    Map.entry("Table.background", toHex(RmsColors.surface())),
+                    Map.entry("Table.foreground", toHex(RmsColors.text())),
+                    Map.entry("Table.gridColor", toHex(RmsColors.border())),
+                    Map.entry("Table.selectionBackground", toHex(RmsColors.primaryLight())),
+                    Map.entry("Table.selectionForeground", toHex(RmsColors.text())),
+                    Map.entry("Table.alternateRowColor", toHex(RmsColors.background())),
+                    Map.entry("Table.rowHeight", "32"),
+                    Map.entry("TableHeader.background", toHex(RmsColors.headerSurface())),
+                    Map.entry("TableHeader.foreground", toHex(RmsColors.text())),
+                    Map.entry("TableHeader.height", "36"),
+                    Map.entry("TabbedPane.tabHeight", "34")));
+            if (appearance != Appearance.DEFAULT) {
+                defaults.put("List.selectionBackground", toHex(RmsColors.primaryLight()));
+                defaults.put("List.selectionForeground", toHex(RmsColors.text()));
+            }
+            FlatLaf.setGlobalExtraDefaults(defaults);
+
+            if (useDark) {
+                FlatDarkLaf.setup();
+            } else {
+                FlatLightLaf.setup();
+            }
+
+            UIManager.put("defaultFont", baseFont());
+            FlatLaf.updateUI();
+            for (Consumer<Boolean> listener : listeners) listener.accept(dark);
+        } finally {
+            FlatAnimatedLafChange.hideSnapshotWithAnimation();
         }
-        FlatLaf.setGlobalExtraDefaults(defaults);
-
-        if (useDark) {
-            FlatDarkLaf.setup();
-        } else {
-            FlatLightLaf.setup();
-        }
-
-        UIManager.put("defaultFont", baseFont());
-        FlatLaf.updateUI();
-        for (Consumer<Boolean> listener : listeners) listener.accept(dark);
-        FlatAnimatedLafChange.hideSnapshotWithAnimation();
     }
 
     private static String toHex(Color color) {

@@ -15,6 +15,18 @@ import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.ss.usermodel.Sheet;
 import org.apache.poi.ss.usermodel.Workbook;
 import org.apache.poi.ss.usermodel.WorkbookFactory;
+import org.apache.poi.xslf.usermodel.XMLSlideShow;
+import org.apache.poi.xslf.usermodel.XSLFGroupShape;
+import org.apache.poi.xslf.usermodel.XSLFShape;
+import org.apache.poi.xslf.usermodel.XSLFTable;
+import org.apache.poi.xslf.usermodel.XSLFTextShape;
+import org.apache.poi.xwpf.usermodel.IBodyElement;
+import org.apache.poi.xwpf.usermodel.XWPFParagraph;
+import org.apache.poi.xwpf.usermodel.XWPFTable;
+import org.apache.poi.xwpf.usermodel.XWPFTableRow;
+import org.apache.poi.xwpf.usermodel.XWPFDocument;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 
 import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
@@ -30,6 +42,7 @@ public final class DocumentTextExtractor {
     private static final int OCR_DPI = 200;
     private static final double MAX_RENDER_PIXELS = 20_000_000;
     private static final int OCR_TEXT_THRESHOLD = 20;
+    private static final ObjectMapper JSON = new ObjectMapper();
 
     private final OcrService ocrService;
 
@@ -42,9 +55,80 @@ public final class DocumentTextExtractor {
         return switch (type) {
             case XLSX, XLS -> extractWorkbook(document);
             case CSV -> extractCsv(document);
+            case TEXT, MARKDOWN -> extractPlainText(document);
+            case JSON -> extractJson(document);
+            case DOCX -> extractWord(document);
+            case PPTX -> extractPowerPoint(document);
             case PDF -> extractPdf(document, temporaryDirectory);
             case PNG, JPG, JPEG, BMP, TIF, TIFF -> extractImage(document, temporaryDirectory);
         };
+    }
+
+    private static ExtractedDocumentText extractPlainText(Path document) throws DocumentImportException {
+        try {
+            String text = java.nio.file.Files.readString(document, StandardCharsets.UTF_8);
+            return new ExtractedDocumentText(text, text.isBlank() ? List.of("The text document is empty.") : List.of());
+        } catch (IOException e) {
+            throw new DocumentImportException("The text document could not be read.", e);
+        }
+    }
+
+    private static ExtractedDocumentText extractJson(Path document) throws DocumentImportException {
+        try {
+            JsonNode value = JSON.readTree(document.toFile());
+            if (value == null) return new ExtractedDocumentText("", List.of("The JSON document is empty."));
+            return new ExtractedDocumentText("JSON data\n" + value, List.of());
+        } catch (IOException | RuntimeException e) {
+            throw new DocumentImportException("The JSON document could not be read.", e);
+        }
+    }
+
+    private static ExtractedDocumentText extractWord(Path document) throws DocumentImportException {
+        StringBuilder text = new StringBuilder();
+        try (XWPFDocument word = new XWPFDocument(java.nio.file.Files.newInputStream(document))) {
+            for (IBodyElement element : word.getBodyElements()) {
+                if (element instanceof XWPFParagraph paragraph) {
+                    appendLine(text, paragraph.getText());
+                } else if (element instanceof XWPFTable table) {
+                    for (XWPFTableRow row : table.getRows()) {
+                        appendLine(text, row.getTableCells().stream().map(cell -> cell.getText().replace("|", "\\|"))
+                                .collect(java.util.stream.Collectors.joining(" | ")));
+                    }
+                }
+            }
+        } catch (IOException | RuntimeException e) {
+            throw new DocumentImportException("The Word document could not be read.", e);
+        }
+        return new ExtractedDocumentText(text.toString(),
+                text.isEmpty() ? List.of("The Word document contains no readable text.") : List.of());
+    }
+
+    private static ExtractedDocumentText extractPowerPoint(Path document) throws DocumentImportException {
+        StringBuilder text = new StringBuilder();
+        try (XMLSlideShow presentation = new XMLSlideShow(java.nio.file.Files.newInputStream(document))) {
+            for (int index = 0; index < presentation.getSlides().size(); index++) {
+                appendLine(text, "Slide " + (index + 1));
+                appendSlideShapes(text, presentation.getSlides().get(index).getShapes());
+            }
+        } catch (IOException | RuntimeException e) {
+            throw new DocumentImportException("The PowerPoint presentation could not be read.", e);
+        }
+        return new ExtractedDocumentText(text.toString(),
+                text.isEmpty() ? List.of("The presentation contains no readable text.") : List.of());
+    }
+
+    private static void appendSlideShapes(StringBuilder text, List<XSLFShape> shapes) {
+        for (XSLFShape shape : shapes) {
+            if (shape instanceof XSLFTextShape textShape) {
+                appendLine(text, textShape.getText());
+            } else if (shape instanceof XSLFTable table) {
+                table.getRows().forEach(row -> appendLine(text, row.getCells().stream()
+                        .map(cell -> cell.getText().replace("|", "\\|"))
+                        .collect(java.util.stream.Collectors.joining(" | "))));
+            } else if (shape instanceof XSLFGroupShape group) {
+                appendSlideShapes(text, group.getShapes());
+            }
+        }
     }
 
     private static ExtractedDocumentText extractWorkbook(Path document) throws DocumentImportException {

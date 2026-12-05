@@ -86,7 +86,8 @@ public final class Fakes {
         @Override public List<Supplier> findAll() { return new ArrayList<>(data.values()); }
         @Override public Optional<Supplier> findById(UUID id) { return Optional.ofNullable(data.get(id)); }
         @Override public Supplier save(Supplier s) {
-            Supplier stored = s.id() == null ? new Supplier(UUID.randomUUID(), s.businessName(), s.tin(), s.address(), s.contactNumber()) : s;
+            Supplier stored = s.id() == null ? new Supplier(UUID.randomUUID(), s.businessName(), s.tin(),
+                    s.address(), s.contactNumber(), s.taxClassification()) : s;
             data.put(stored.id(), stored);
             return stored;
         }
@@ -103,7 +104,8 @@ public final class Fakes {
         @Override public List<Project> findAll() { return new ArrayList<>(data.values()); }
         @Override public Optional<Project> findById(UUID id) { return Optional.ofNullable(data.get(id)); }
         @Override public Project save(Project p) {
-            Project stored = p.id() == null ? new Project(UUID.randomUUID(), p.name(), p.code(), p.fundSource()) : p;
+            Project stored = p.id() == null ? new Project(UUID.randomUUID(), p.name(), p.code(), p.fundSource(),
+                    p.contractAmount(), p.revisedContractAmount()) : p;
             data.put(stored.id(), stored);
             return stored;
         }
