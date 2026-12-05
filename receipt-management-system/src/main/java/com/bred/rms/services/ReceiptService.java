@@ -13,6 +13,8 @@ import com.bred.rms.repositories.AttachmentException;
 import com.bred.rms.repositories.AttachmentStore;
 import com.bred.rms.repositories.ProjectRepository;
 import com.bred.rms.repositories.ReceiptRepository;
+import com.bred.rms.repositories.ReceiptPage;
+import com.bred.rms.repositories.ReceiptPageRepository;
 import com.bred.rms.repositories.SupplierRepository;
 
 import java.math.BigDecimal;
@@ -193,6 +195,20 @@ public final class ReceiptService {
                 .filter(r -> text.isEmpty() || matches(text, r, sup.get(r.supplierId()), proj.get(r.projectId())))
                 .sorted(Comparator.comparing(Receipt::date).reversed().thenComparing(Receipt::receiptNo))
                 .toList();
+    }
+
+    /** Returns one page of matching receipts, using server-side filtering when the repository supports it. */
+    public ReceiptPage searchPage(ReceiptQuery q, int offset, int limit) {
+        if (offset < 0 || limit < 1 || limit > 100) {
+            throw new IllegalArgumentException("Receipt pages must use an offset of zero or more and a limit from 1 to 100.");
+        }
+        if (receipts instanceof ReceiptPageRepository paged) {
+            return paged.findPage(q == null ? ReceiptQuery.all() : q, offset, limit);
+        }
+        List<Receipt> matches = search(q == null ? ReceiptQuery.all() : q);
+        int start = Math.min(offset, matches.size());
+        int end = Math.min(start + limit, matches.size());
+        return new ReceiptPage(matches.subList(start, end), matches.size());
     }
 
     private static boolean matches(String text, Receipt r, Supplier s, Project p) {

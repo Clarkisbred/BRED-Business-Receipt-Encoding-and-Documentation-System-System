@@ -159,6 +159,9 @@ class ReceiptServiceTest {
         assertEquals(List.of(r1), service.search(new ReceiptQuery(null, LocalDate.of(2026, 10, 5), LocalDate.of(2026, 10, 5), null, null)));
         assertEquals(List.of(r1), service.search(new ReceiptQuery(null, null, null, acme.id(), bridge.id())));
         assertEquals(List.of(r2, r1), service.search(ReceiptQuery.all()));
+        var page = service.searchPage(ReceiptQuery.all(), 1, 1);
+        assertEquals(2, page.totalCount());
+        assertEquals(List.of(r1), page.receipts());
     }
 
     @Test

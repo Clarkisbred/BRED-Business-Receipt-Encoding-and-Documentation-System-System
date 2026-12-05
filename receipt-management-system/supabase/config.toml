@@ -5,3 +5,6 @@ verify_jwt = false
 
 [functions.admin-send-password-reset]
 verify_jwt = false
+
+[functions.receipt-storage-cleanup]
+verify_jwt = true

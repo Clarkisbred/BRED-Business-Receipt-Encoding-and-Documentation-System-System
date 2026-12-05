@@ -7,8 +7,11 @@ import com.bred.rms.models.Receipt;
 import com.bred.rms.models.ReceiptItem;
 import com.bred.rms.models.ReceiptType;
 import com.bred.rms.repositories.ReceiptRepository;
+import com.bred.rms.repositories.ReceiptPage;
+import com.bred.rms.repositories.ReceiptPageRepository;
 import com.bred.rms.repositories.RepositoryException;
 import com.bred.rms.repositories.SavedReceiptReadbackException;
+import com.bred.rms.services.ReceiptQuery;
 import com.bred.rms.supabase.RestClient;
 import com.bred.rms.supabase.SupabaseException;
 
@@ -23,7 +26,7 @@ import java.time.LocalDate;
 import java.util.UUID;
 
 /** Receipts over PostgREST; writes go through the save_receipt / delete_receipt RPCs. */
-public final class SupabaseReceiptRepository implements ReceiptRepository {
+public final class SupabaseReceiptRepository implements ReceiptRepository, ReceiptPageRepository {
     private static final String SELECT = "select=*,receipt_items(*),receipt_attachments(*),invoice_payments(*)";
     private final RestClient rest;
 
@@ -35,6 +38,33 @@ public final class SupabaseReceiptRepository implements ReceiptRepository {
             for (JsonNode row : rest.selectAll("receipts", SELECT + "&order=receipt_date.desc,created_at.desc,id.asc")) out.add(map(row));
             return out;
         } catch (SupabaseException e) { throw SupabaseErrors.translate(e); }
+    }
+
+    @Override public ReceiptPage findPage(ReceiptQuery query, int offset, int limit) {
+        if (offset < 0 || limit < 1 || limit > 100) {
+            throw new IllegalArgumentException("Receipt pages must use an offset of zero or more and a limit from 1 to 100.");
+        }
+        ReceiptQuery q = query == null ? ReceiptQuery.all() : query;
+        Map<String, Object> input = new LinkedHashMap<>();
+        input.put("p_text", q.text());
+        input.put("p_from", q.from() == null ? null : q.from().toString());
+        input.put("p_to", q.to() == null ? null : q.to().toString());
+        input.put("p_supplier_id", q.supplierId() == null ? null : q.supplierId().toString());
+        input.put("p_project_id", q.projectId() == null ? null : q.projectId().toString());
+        input.put("p_page_size", limit);
+        input.put("p_offset", offset);
+        try {
+            JsonNode result = rest.rpc("search_receipts_page", input);
+            JsonNode rows = result.path("receipts");
+            if (!rows.isArray() || !result.path("total_count").canConvertToLong()) {
+                throw new RepositoryException("The server returned an invalid receipt page.", false);
+            }
+            List<Receipt> page = new ArrayList<>();
+            rows.forEach(row -> page.add(map(row)));
+            return new ReceiptPage(page, result.path("total_count").asLong());
+        } catch (SupabaseException e) {
+            throw SupabaseErrors.translate(e);
+        }
     }
 
     @Override public Optional<Receipt> findById(UUID id) {

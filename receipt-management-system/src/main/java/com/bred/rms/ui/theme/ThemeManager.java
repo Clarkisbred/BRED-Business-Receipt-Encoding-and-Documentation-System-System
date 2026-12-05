@@ -17,11 +17,10 @@ import java.util.prefs.Preferences;
 
 import javax.swing.SwingUtilities;
 import javax.swing.UIManager;
-import java.awt.Window;
-
 import com.formdev.flatlaf.FlatDarkLaf;
 import com.formdev.flatlaf.FlatLaf;
 import com.formdev.flatlaf.FlatLightLaf;
+import com.formdev.flatlaf.extras.FlatAnimatedLafChange;
 
 /**
  * Installs FlatLaf in light or dark mode with a selectable color palette,
@@ -35,6 +34,7 @@ public final class ThemeManager {
     private static boolean dark;
     private static Appearance appearance = Appearance.DEFAULT;
     private static Color accentOverride;
+    private static Font cachedBaseFont;
     private static final List<Consumer<Boolean>> listeners = new CopyOnWriteArrayList<>();
 
     public record ReactTheme(
@@ -184,6 +184,7 @@ public final class ThemeManager {
     }
 
     private static void applyOnEventDispatchThread(boolean useDark) {
+        FlatAnimatedLafChange.showSnapshot();
         dark = useDark;
         PREFS.putBoolean(KEY_DARK, dark);
         PREFS.put(KEY_APPEARANCE, appearance.name());
@@ -226,17 +227,7 @@ public final class ThemeManager {
         UIManager.put("defaultFont", baseFont());
         FlatLaf.updateUI();
         for (Consumer<Boolean> listener : listeners) listener.accept(dark);
-        refreshApplicationHierarchy();
-    }
-
-    /** Clears and repaints every open window after a theme change, on the EDT. */
-    private static void refreshApplicationHierarchy() {
-        for (Window window : Window.getWindows()) {
-            if (!window.isDisplayable()) continue;
-            window.invalidate();
-            window.validate();
-            window.repaint();
-        }
+        FlatAnimatedLafChange.hideSnapshotWithAnimation();
     }
 
     private static String toHex(Color color) {
@@ -260,11 +251,16 @@ public final class ThemeManager {
 
     /** Returns the shared base font used by the application interface. */
     private static Font baseFont() {
+        if (cachedBaseFont != null) return cachedBaseFont;
         Set<String> available = new HashSet<>(Arrays.asList(
                 GraphicsEnvironment.getLocalGraphicsEnvironment().getAvailableFontFamilyNames()));
         for (String family : new String[] {"Inter", "Segoe UI", "Arial"}) {
-            if (available.contains(family)) return new Font(family, Font.PLAIN, 14);
+            if (available.contains(family)) {
+                cachedBaseFont = new Font(family, Font.PLAIN, 14);
+                return cachedBaseFont;
+            }
         }
-        return new Font(Font.SANS_SERIF, Font.PLAIN, 14);
+        cachedBaseFont = new Font(Font.SANS_SERIF, Font.PLAIN, 14);
+        return cachedBaseFont;
     }
 }

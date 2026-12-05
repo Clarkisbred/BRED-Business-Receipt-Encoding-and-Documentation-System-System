@@ -117,6 +117,26 @@ class ShellSmokeTest {
     }
 
     @Test
+    void receiptDirectoryRendersItsPagingControlsAtMinimumAndDesktopSizes() {
+        Shell shell = new Shell(TestContexts.withUser(Role.ADMIN), () -> { });
+        shell.show(Module.RECEIPTS);
+        for (java.awt.Dimension size : new java.awt.Dimension[] {
+                new java.awt.Dimension(960, 620), new java.awt.Dimension(1440, 900)}) {
+            shell.setSize(size);
+            layoutRecursively(shell);
+            java.awt.image.BufferedImage image = new java.awt.image.BufferedImage(
+                    size.width, size.height, java.awt.image.BufferedImage.TYPE_INT_ARGB);
+            java.awt.Graphics2D graphics = image.createGraphics();
+            shell.paint(graphics);
+            graphics.dispose();
+            assertTrue(hasButtonText(shell, "Previous"));
+            assertTrue(hasButtonText(shell, "Next"));
+            assertTrue(image.getRGB(size.width / 2, size.height / 2) != 0,
+                    "Expected the receipt directory to paint at " + size.width + "x" + size.height);
+        }
+    }
+
+    @Test
     void moduleSearchNavigatesOnlyToModulesVisibleForTheSignedInRole() throws Exception {
         Shell shell = new Shell(TestContexts.withUser(Role.ENCODER), () -> { });
         var field = Shell.class.getDeclaredField("moduleSearch");
@@ -864,6 +884,14 @@ class ShellSmokeTest {
             ThemeManager.apply(previousDark);
             SwingUtilities.invokeAndWait(() -> { });
         }
+    }
+
+    private static boolean hasButtonText(Container parent, String text) {
+        for (Component component : parent.getComponents()) {
+            if (component instanceof JButton button && text.equals(button.getText())) return true;
+            if (component instanceof Container child && hasButtonText(child, text)) return true;
+        }
+        return false;
     }
 
     private static JLabel findLabel(Container parent, String text) {

@@ -19,6 +19,7 @@ import com.bred.rms.repositories.supabase.SupabaseProjectRepository;
 import com.bred.rms.repositories.supabase.SupabaseReceiptRepository;
 import com.bred.rms.repositories.supabase.SupabaseSupplierRepository;
 import com.bred.rms.repositories.supabase.SupabaseUserRepository;
+import com.bred.rms.services.ReceiptQuery;
 import com.bred.rms.support.TestEnv;
 import org.junit.jupiter.api.Test;
 
@@ -71,6 +72,34 @@ class SupabaseRepositoriesTest {
             assertEquals(Instant.parse("2026-11-05T01:02:03.123456Z"), r.createdAt());
             String q = env.fake.requests("GET", "/rest/v1/receipts").get(0).pathAndQuery();
             assertTrue(q.contains("receipt_items") && q.contains("receipt_attachments"), "query embeds children: " + q);
+        }
+    }
+
+    @Test
+    void receiptPageUsesFilteredRpcAndMapsNestedRows() throws Exception {
+        try (TestEnv env = new TestEnv()) {
+            env.fake.on("POST", "/rest/v1/rpc/search_receipts_page", 200, """
+                    {"total_count":123,"receipts":%s}
+                    """.formatted(RECEIPT_JSON));
+
+            ReceiptPage page = new SupabaseReceiptRepository(env.rest).findPage(
+                    new ReceiptQuery("scan_%%", LocalDate.of(2026, 11, 1),
+                            LocalDate.of(2026, 11, 30), UUID.fromString(SID), UUID.fromString(PID)),
+                    50, 25);
+
+            assertEquals(123, page.totalCount());
+            assertEquals(1, page.receipts().size());
+            assertEquals("OR-100", page.receipts().get(0).receiptNo());
+            assertEquals("Nails", page.receipts().get(0).items().get(0).description());
+            JsonNode input = M.readTree(env.fake.requests("POST", "/rest/v1/rpc/search_receipts_page")
+                    .get(0).bodyString());
+            assertEquals("scan_%%", input.get("p_text").asText());
+            assertEquals("2026-11-01", input.get("p_from").asText());
+            assertEquals(SID, input.get("p_supplier_id").asText());
+            assertEquals(PID, input.get("p_project_id").asText());
+            assertEquals(25, input.get("p_page_size").asInt());
+            assertEquals(50, input.get("p_offset").asInt());
+            assertTrue(env.fake.requests("GET", "/rest/v1/receipts").isEmpty());
         }
     }
 

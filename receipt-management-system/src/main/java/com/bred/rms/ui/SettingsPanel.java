@@ -33,6 +33,7 @@ import javax.swing.JDialog;
 import javax.swing.JFileChooser;
 import javax.swing.JLabel;
 import javax.swing.JList;
+import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JPasswordField;
 import javax.swing.JProgressBar;
@@ -871,21 +872,33 @@ public final class SettingsPanel extends JPanel {
         chooser.setSelectedFile(defaultDirectory.toFile());
         if (chooser.showOpenDialog(this) != JFileChooser.APPROVE_OPTION) return;
 
-        int answer = javax.swing.JOptionPane.showConfirmDialog(this,
-                "This imports data into Cloud Database. Records with matching IDs are updated. "
-                        + "The local data is not deleted. Continue?",
-                "Import local data", javax.swing.JOptionPane.OK_CANCEL_OPTION, javax.swing.JOptionPane.WARNING_MESSAGE);
-        if (answer != javax.swing.JOptionPane.OK_OPTION) return;
-
         Path directory = chooser.getSelectedFile().toPath();
         importLocal.setEnabled(false);
-        showImport("Importing local data…", false);
-        BackgroundTask.run(() -> ctx.localDataImporter.importDirectory(directory), result -> {
+        showImport("Validating local data and checking Cloud Database…", false);
+        BackgroundTask.run(() -> ctx.localDataImporter.previewDirectory(directory), preview -> {
             importLocal.setEnabled(true);
-            showImport("Imported " + result.suppliers() + " suppliers, " + result.projects() + " projects, "
-                    + result.receipts() + " receipts, " + result.attachments() + " attachments, and "
-                    + result.activityEntries() + " activity entries. " + result.localUsers()
-                    + " local accounts were not transferred; recreate accounts in Users.", false);
+            if (!preview.valid()) {
+                showImport("Import blocked by validation errors or receipt conflicts; no Cloud Database data was changed.", true);
+                showDirectoryPreviewIssues(preview);
+                return;
+            }
+            String summary = directoryImportSummary(preview);
+            if (!confirmImport("Review local data import", summary)) {
+                showImport("Local data import cancelled. No Cloud Database data was changed.", false);
+                return;
+            }
+            importLocal.setEnabled(false);
+            showImport("Importing the reviewed local data…", false);
+            BackgroundTask.run(() -> ctx.localDataImporter.importDirectory(preview), result -> {
+                importLocal.setEnabled(true);
+                showImport("Imported " + result.suppliers() + " suppliers, " + result.projects() + " projects, "
+                        + result.receipts() + " receipts, " + result.attachments() + " attachments, and "
+                        + result.activityEntries() + " activity entries. " + result.localUsers()
+                        + " local accounts were not transferred; recreate accounts in Users.", false);
+            }, error -> {
+                importLocal.setEnabled(true);
+                showImport(UiErrors.friendly(error), true);
+            });
         }, error -> {
             importLocal.setEnabled(true);
             showImport(UiErrors.friendly(error), true);
@@ -901,26 +914,124 @@ public final class SettingsPanel extends JPanel {
         if (configured != null && !configured.isBlank()) chooser.setCurrentDirectory(Path.of(configured.trim()).toFile());
         if (chooser.showOpenDialog(this) != JFileChooser.APPROVE_OPTION) return;
 
-        int answer = javax.swing.JOptionPane.showConfirmDialog(this,
-                "This imports receipt details and line items into Cloud Database. "
-                        + "Existing receipts with the same supplier TIN and receipt number are skipped. "
-                        + "Receipt scans and attachments are not included. Continue?",
-                "Import receipts from Excel", javax.swing.JOptionPane.OK_CANCEL_OPTION,
-                javax.swing.JOptionPane.WARNING_MESSAGE);
-        if (answer != javax.swing.JOptionPane.OK_OPTION) return;
-
         Path workbook = chooser.getSelectedFile().toPath();
         importExcel.setEnabled(false);
-        showImport("Importing receipts from Excel…", false);
-        BackgroundTask.run(() -> ctx.localDataImporter.importExcel(workbook), result -> {
+        showImport("Validating the workbook and checking Cloud Database…", false);
+        BackgroundTask.run(() -> ctx.localDataImporter.previewExcel(workbook), preview -> {
             importExcel.setEnabled(true);
-            showImport("Imported " + result.receiptsImported() + " receipts; skipped "
-                    + result.receiptsSkipped() + " existing receipts. Created " + result.suppliersCreated()
-                    + " suppliers and " + result.projectsCreated() + " projects.", false);
+            if (!preview.valid()) {
+                showImport("Import preview found validation errors; no Cloud Database data was changed.", true);
+                showImportIssues("Cannot import Excel workbook", preview.errors());
+                return;
+            }
+            if (!confirmImport("Review Excel receipt import", excelImportSummary(preview))) {
+                showImport("Excel import cancelled. No Cloud Database data was changed.", false);
+                return;
+            }
+            importExcel.setEnabled(false);
+            showImport("Importing the reviewed Excel receipts…", false);
+            BackgroundTask.run(() -> ctx.localDataImporter.importExcel(preview), result -> {
+                importExcel.setEnabled(true);
+                showImport("Imported " + result.receiptsImported() + " receipts; skipped "
+                        + result.receiptsSkipped() + " existing receipts. Created " + result.suppliersCreated()
+                        + " suppliers and " + result.projectsCreated() + " projects.", false);
+            }, error -> {
+                importExcel.setEnabled(true);
+                showImport(UiErrors.friendly(error), true);
+            });
         }, error -> {
             importExcel.setEnabled(true);
             showImport(UiErrors.friendly(error), true);
         });
+    }
+
+    private boolean confirmImport(String title, String summary) {
+        JTextArea details = new JTextArea(summary, 16, 58);
+        details.setEditable(false);
+        details.setLineWrap(true);
+        details.setWrapStyleWord(true);
+        details.setCaretPosition(0);
+        details.setBackground(RmsColors.surface());
+        details.setForeground(RmsColors.text());
+        details.setBorder(BorderFactory.createEmptyBorder(10, 10, 10, 10));
+        JScrollPane scroll = new JScrollPane(details);
+        scroll.setPreferredSize(new Dimension(620, 340));
+        Object[] options = {"Import", "Cancel"};
+        return JOptionPane.showOptionDialog(this, scroll, title, JOptionPane.DEFAULT_OPTION,
+                JOptionPane.QUESTION_MESSAGE, null, options, options[0]) == 0;
+    }
+
+    private void showImportIssues(String title,
+                                  java.util.List<com.bred.rms.repositories.supabase.SupabaseLocalDataImporter.ImportIssue> issues) {
+        StringBuilder text = new StringBuilder("Review the file and correct these validation errors. "
+                + "No Cloud Database data was changed.\n\n");
+        for (var issue : issues) text.append(issue.context()).append(": ").append(issue.message()).append('\n');
+        showImportDetails(title, text.toString(), 300);
+    }
+
+    private void showDirectoryPreviewIssues(
+            com.bred.rms.repositories.supabase.SupabaseLocalDataImporter.DirectoryPreview preview) {
+        StringBuilder text = new StringBuilder("This import is blocked. Resolve the items below and preview again. "
+                + "No Cloud Database data was changed.\n\n");
+        if (preview.hasPlan()) text.append(directoryImportSummary(preview)).append('\n');
+        if (!preview.conflicts().isEmpty()) {
+            text.append("\nReceipt conflicts (").append(preview.conflicts().size()).append("):\n");
+            for (var conflict : preview.conflicts()) {
+                text.append("• ").append(conflict.context()).append(": ").append(conflict.message()).append('\n');
+            }
+        }
+        if (!preview.errors().isEmpty()) {
+            text.append("\nValidation errors:\n");
+            for (var issue : preview.errors()) {
+                text.append("• ").append(issue.context()).append(": ").append(issue.message()).append('\n');
+            }
+        }
+        showImportDetails("Cannot import local data", text.toString(), 340);
+    }
+
+    private void showImportDetails(String title, String text, int height) {
+        JTextArea details = new JTextArea(text.toString(), 12, 58);
+        details.setEditable(false);
+        details.setLineWrap(true);
+        details.setWrapStyleWord(true);
+        details.setCaretPosition(0);
+        details.setBackground(RmsColors.surface());
+        details.setForeground(RmsColors.text());
+        details.setBorder(BorderFactory.createEmptyBorder(10, 10, 10, 10));
+        JScrollPane scroll = new JScrollPane(details);
+        scroll.setPreferredSize(new Dimension(620, height));
+        JOptionPane.showMessageDialog(this, scroll, title, JOptionPane.WARNING_MESSAGE);
+    }
+
+    private static String excelImportSummary(
+            com.bred.rms.repositories.supabase.SupabaseLocalDataImporter.ExcelPreview preview) {
+        StringBuilder summary = new StringBuilder("This workbook will make these changes to Cloud Database:\n\n")
+                .append("Receipts to add: ").append(preview.receiptsToImport()).append('\n')
+                .append("Existing duplicates to skip: ").append(preview.receiptsToSkip()).append('\n')
+                .append("Suppliers to create: ").append(preview.suppliersToCreate()).append('\n')
+                .append("Projects to create: ").append(preview.projectsToCreate()).append('\n')
+                .append("\nReceipt scans and attachments are not included.");
+        if (!preview.duplicateReceipts().isEmpty()) {
+            summary.append("\n\nDuplicate receipts to skip:\n");
+            preview.duplicateReceipts().forEach(receipt -> summary.append("• ").append(receipt).append('\n'));
+        }
+        return summary.toString();
+    }
+
+    private static String directoryImportSummary(
+            com.bred.rms.repositories.supabase.SupabaseLocalDataImporter.DirectoryPreview preview) {
+        return "This validated local snapshot will make these changes to Cloud Database:\n\n"
+                + "Suppliers to create: " + preview.suppliersToCreate() + "\n"
+                + "Suppliers to update: " + preview.suppliersToUpdate() + "\n"
+                + "Projects to create: " + preview.projectsToCreate() + "\n"
+                + "Projects to update: " + preview.projectsToUpdate() + "\n"
+                + "Receipts to add: " + preview.receiptsToCreate() + "\n"
+                + "Receipts to update: " + preview.receiptsToUpdate() + "\n"
+                + "Receipt attachments to copy: " + preview.attachmentsToCopy() + "\n"
+                + "Activity entries to import: " + preview.activityEntries() + "\n"
+                + "Local accounts not transferred: " + preview.localUsers() + "\n\n"
+                + "Matching IDs will be updated. Duplicate receipt numbers block this import. "
+                + "Local files will not be deleted.";
     }
 
     private void saveExcelTemplate() {

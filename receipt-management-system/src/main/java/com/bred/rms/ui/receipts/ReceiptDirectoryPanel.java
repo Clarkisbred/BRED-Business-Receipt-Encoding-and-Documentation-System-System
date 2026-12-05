@@ -6,6 +6,7 @@ import com.bred.rms.models.Receipt;
 import com.bred.rms.models.ReceiptMath;
 import com.bred.rms.models.Supplier;
 import com.bred.rms.models.User;
+import com.bred.rms.repositories.ReceiptPage;
 import com.bred.rms.services.ReceiptQuery;
 import com.bred.rms.ui.RefreshablePanel;
 import com.bred.rms.ui.components.DateField;
@@ -44,11 +45,13 @@ import java.util.function.Consumer;
 
 /** The searchable receipt directory. Clicking a receipt number opens its detail view. */
 public final class ReceiptDirectoryPanel extends JPanel implements RefreshablePanel {
+    private static final int PAGE_SIZE = 50;
+
     private record Choice(UUID id, String label) {
         @Override public String toString() { return label; }
     }
 
-    private record Loaded(List<Receipt> receipts, List<Supplier> suppliers, List<Project> projects,
+    private record Loaded(ReceiptPage page, List<Supplier> suppliers, List<Project> projects,
                           Map<java.util.UUID, String> companies) { }
 
     private final AppContext ctx;
@@ -60,12 +63,20 @@ public final class ReceiptDirectoryPanel extends JPanel implements RefreshablePa
     private final JComboBox<Choice> projectBox = new JComboBox<>();
     private final JTable table = new JTable();
     private final JLabel status = new JLabel(" ");
+    private final JLabel pageStatus = new JLabel("Page 1 of 1");
+    private final JButton previousPage = new JButton("Previous");
+    private final JButton nextPage = new JButton("Next");
     private final JButton add = new JButton("+ Add Receipt");
     private final Consumer<Boolean> themeListener = dark -> styleAddButton();
     private final Timer debounce;
     private final JButton importDocuments = new JButton("Import Documents");
     private int requestId;
     private boolean updatingCombos;
+    private int pageOffset;
+    private long totalCount;
+    private boolean loading;
+    private List<Supplier> supplierCache;
+    private List<Project> projectCache;
 
     public ReceiptDirectoryPanel(AppContext ctx, Consumer<UUID> onOpen, Runnable onAdd) {
         this(ctx, onOpen, onAdd, null);
@@ -81,25 +92,48 @@ public final class ReceiptDirectoryPanel extends JPanel implements RefreshablePa
         supplierBox.addItem(new Choice(null, "All suppliers"));
         projectBox.addItem(new Choice(null, "All projects"));
         styleAddButton();
-        add.addActionListener(e -> onAdd.run());
+        add.addActionListener(e -> {
+            invalidateLookups();
+            onAdd.run();
+        });
         User user = ctx.currentUser.get();
         if (onImport != null && user != null && user.role() == com.bred.rms.models.Role.ADMIN
                 && user.active() && user.companyId() != null) {
-            importDocuments.addActionListener(e -> onImport.run());
+            importDocuments.addActionListener(e -> {
+                invalidateLookups();
+                onImport.run();
+            });
         } else {
             importDocuments.setVisible(false);
         }
         JButton refresh = new JButton("Refresh");
         refresh.setToolTipText("Load the latest receipts from the shared database");
-        refresh.addActionListener(e -> refreshData());
+        refresh.addActionListener(e -> {
+            invalidateLookups();
+            pageOffset = 0;
+            loadPage();
+        });
         JButton clear = new JButton("Clear filters");
         clear.addActionListener(e -> {
+            pageOffset = 0;
             search.setText("");
             from.setText("");
             to.setText("");
             supplierBox.setSelectedIndex(0);
             projectBox.setSelectedIndex(0);
-            refreshData();
+            loadPage();
+        });
+        previousPage.addActionListener(e -> {
+            if (pageOffset >= PAGE_SIZE) {
+                pageOffset -= PAGE_SIZE;
+                loadPage();
+            }
+        });
+        nextPage.addActionListener(e -> {
+            if (pageOffset + PAGE_SIZE < totalCount) {
+                pageOffset += PAGE_SIZE;
+                loadPage();
+            }
         });
 
         JPanel top = new JPanel(new BorderLayout(0, 8));
@@ -132,23 +166,32 @@ public final class ReceiptDirectoryPanel extends JPanel implements RefreshablePa
         add(new StyledScrollPane(table), BorderLayout.CENTER);
         status.setForeground(RmsColors.SECONDARY_TEXT);
         status.setBorder(BorderFactory.createEmptyBorder(2, 2, 0, 2));
-        add(status, BorderLayout.SOUTH);
+        JPanel footer = new JPanel(new BorderLayout(8, 0));
+        footer.setOpaque(false);
+        footer.add(status, BorderLayout.CENTER);
+        JPanel navigation = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
+        navigation.setOpaque(false);
+        navigation.add(previousPage);
+        navigation.add(pageStatus);
+        navigation.add(nextPage);
+        footer.add(navigation, BorderLayout.EAST);
+        add(footer, BorderLayout.SOUTH);
         installTableBehaviour();
         setModel(new ReceiptTableModel(List.of(), Map.of(), Map.of()));
 
-        debounce = new Timer(250, e -> refreshData());
+        debounce = new Timer(250, e -> loadPage());
         debounce.setRepeats(false);
         DocumentListener changed = new DocumentListener() {
-            @Override public void insertUpdate(DocumentEvent e) { debounce.restart(); }
-            @Override public void removeUpdate(DocumentEvent e) { debounce.restart(); }
-            @Override public void changedUpdate(DocumentEvent e) { debounce.restart(); }
+            @Override public void insertUpdate(DocumentEvent e) { filterChanged(); }
+            @Override public void removeUpdate(DocumentEvent e) { filterChanged(); }
+            @Override public void changedUpdate(DocumentEvent e) { filterChanged(); }
         };
         search.getDocument().addDocumentListener(changed);
         from.getDocument().addDocumentListener(changed);
         to.getDocument().addDocumentListener(changed);
-        supplierBox.addActionListener(e -> { if (!updatingCombos) refreshData(); });
-        projectBox.addActionListener(e -> { if (!updatingCombos) refreshData(); });
-        refreshData();
+        supplierBox.addActionListener(e -> { if (!updatingCombos) resetFiltersAndRefresh(); });
+        projectBox.addActionListener(e -> { if (!updatingCombos) resetFiltersAndRefresh(); });
+        loadPage();
     }
 
     @Override
@@ -215,33 +258,72 @@ public final class ReceiptDirectoryPanel extends JPanel implements RefreshablePa
 
     private static int count(String s) { return ReceiptTableModel.DASH.equals(s) ? 0 : Integer.parseInt(s); }
 
+    private void resetFiltersAndRefresh() {
+        pageOffset = 0;
+        loadPage();
+    }
+
+    private void filterChanged() {
+        pageOffset = 0;
+        debounce.restart();
+    }
+
+    private void invalidateLookups() {
+        supplierCache = null;
+        projectCache = null;
+    }
+
     /** Reloads receipts using the current search and filters. */
     @Override public void refreshData() {
+        invalidateLookups();
+        loadPage();
+    }
+
+    private void loadPage() {
+        int id = ++requestId;
         if (!from.isValidInput() || !to.isValidInput()) {
+            loading = false;
+            updateNavigation();
             showMessage("Enter dates as YYYY-MM-DD.", true);
             return;
         }
         ReceiptQuery q = new ReceiptQuery(search.getText(), from.value(), to.value(),
                 ((Choice) supplierBox.getSelectedItem()).id(), ((Choice) projectBox.getSelectedItem()).id());
-        int id = ++requestId;
+        int requestedOffset = pageOffset;
+        List<Supplier> knownSuppliers = supplierCache;
+        List<Project> knownProjects = projectCache;
+        loading = true;
+        updateNavigation();
         showMessage("Loading…", false);
         BackgroundTask.run(() -> {
-            List<Receipt> receipts = ctx.receipts.search(q);
+            ReceiptPage page = ctx.receipts.searchPage(q, requestedOffset, PAGE_SIZE);
             Map<java.util.UUID, String> companies = new HashMap<>();
             if (ctx.userRepository != null) {
-                for (Receipt receipt : receipts) {
+                for (Receipt receipt : page.receipts()) {
                     java.util.UUID encoderId = receipt.encodedBy();
                     if (encoderId == null || companies.containsKey(encoderId)) continue;
                     ctx.userRepository.findById(encoderId).ifPresent(user ->
                             companies.put(encoderId, user.companyName().isBlank() ? "No company" : user.companyName()));
                 }
             }
-            return new Loaded(receipts, ctx.suppliers.findAll(), ctx.projects.findAll(), companies);
+            List<Supplier> suppliers = knownSuppliers == null ? ctx.suppliers.findAll() : knownSuppliers;
+            List<Project> projects = knownProjects == null ? ctx.projects.findAll() : knownProjects;
+            return new Loaded(page, suppliers, projects, companies);
         }, loaded -> {
             if (id != requestId) return;
+            if (requestedOffset > 0 && requestedOffset >= loaded.page().totalCount()) {
+                pageOffset = (int) (((loaded.page().totalCount() - 1) / PAGE_SIZE) * PAGE_SIZE);
+                loadPage();
+                return;
+            }
+            loading = false;
+            supplierCache = loaded.suppliers();
+            projectCache = loaded.projects();
             show(loaded);
         }, error -> {
             if (id != requestId) return;
+            loading = false;
+            updateNavigation();
             showMessage(error instanceof RuntimeException && error.getMessage() != null
                     ? error.getMessage() : "Couldn't load receipts. Please try again.", true);
         });
@@ -254,10 +336,16 @@ public final class ReceiptDirectoryPanel extends JPanel implements RefreshablePa
         loaded.projects().forEach(p -> proj.put(p.id(), p));
         fillCombo(supplierBox, "All suppliers", loaded.suppliers().stream().map(s -> new Choice(s.id(), s.businessName())).toList());
         fillCombo(projectBox, "All projects", loaded.projects().stream().map(p -> new Choice(p.id(), p.name())).toList());
-        setModel(new ReceiptTableModel(loaded.receipts(), sup, proj, loaded.companies()));
-        BigDecimal total = loaded.receipts().stream().map(Receipt::grandTotal).reduce(BigDecimal.ZERO, BigDecimal::add);
-        if (loaded.receipts().isEmpty()) showMessage("No receipts match your search.", false);
-        else showMessage(loaded.receipts().size() + " receipt(s) · Total " + ReceiptMath.format(total), false);
+        setModel(new ReceiptTableModel(loaded.page().receipts(), sup, proj, loaded.companies()));
+        totalCount = loaded.page().totalCount();
+        BigDecimal pageTotal = loaded.page().receipts().stream()
+                .map(Receipt::grandTotal).reduce(BigDecimal.ZERO, BigDecimal::add);
+        long first = totalCount == 0 ? 0 : pageOffset + 1L;
+        long last = Math.min((long) pageOffset + loaded.page().receipts().size(), totalCount);
+        if (totalCount == 0) showMessage("No receipts match your search.", false);
+        else showMessage("Showing " + first + "–" + last + " of " + totalCount + " receipts · Page total "
+                + ReceiptMath.format(pageTotal), false);
+        updateNavigation();
     }
 
     private void fillCombo(JComboBox<Choice> box, String allLabel, List<Choice> choices) {
@@ -274,5 +362,13 @@ public final class ReceiptDirectoryPanel extends JPanel implements RefreshablePa
     private void showMessage(String text, boolean error) {
         status.setText(text);
         status.setForeground(error ? RmsColors.DANGER : RmsColors.SECONDARY_TEXT);
+    }
+
+    private void updateNavigation() {
+        previousPage.setEnabled(!loading && pageOffset > 0);
+        nextPage.setEnabled(!loading && pageOffset + PAGE_SIZE < totalCount);
+        long pages = Math.max(1, (totalCount + PAGE_SIZE - 1) / PAGE_SIZE);
+        long current = Math.min(pages, pageOffset / PAGE_SIZE + 1L);
+        pageStatus.setText("Page " + current + " of " + pages);
     }
 }

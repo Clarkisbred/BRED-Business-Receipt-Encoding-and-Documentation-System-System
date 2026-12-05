@@ -1,4 +1,5 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { passwordValidationError } from "../_shared/password.ts";
 
 type Registration = {
   full_name: string;
@@ -41,12 +42,11 @@ function parseRegistration(value: unknown): Registration {
     || body.email.trim().length > 254) {
     throw new HttpError(400, "Enter a valid email address.");
   }
-  if (typeof body.password !== "string" || body.password.length < 8 || body.password.length > 128) {
+  if (typeof body.password !== "string") {
     throw new HttpError(400, "Password must be between 8 and 128 characters.");
   }
-  if (!/[A-Za-z]/.test(body.password) || !/[0-9]/.test(body.password)) {
-    throw new HttpError(400, "Password must contain at least one letter and one number.");
-  }
+  const passwordError = passwordValidationError(body.password);
+  if (passwordError) throw new HttpError(400, passwordError);
   const role = body.role === undefined ? "encoder" : body.role;
   if (role !== "admin" && role !== "encoder") {
     throw new HttpError(400, "Choose Encoder or Admin registration.");

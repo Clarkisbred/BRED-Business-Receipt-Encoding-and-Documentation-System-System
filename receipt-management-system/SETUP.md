@@ -237,6 +237,8 @@ Supabase's default link.
    `YOUR-PROJECT-REF` is the part before `.supabase.co` in your project URL.
    Registration requires the current `register-account` function to be deployed. In the registration form, select
    **Admin** (not Encoder) and enter a new company name; Admin registration creates the company automatically.
+   Registration and administrator-created accounts use the same password rule: 8–128 characters, including at least
+   one letter and one number.
    If Admin registration still reports “Choose an available company,” first rebuild and launch the latest app JAR
    (`mvn -q package`, then `java -jar target/bred-0.1.0-SNAPSHOT.jar`): the request is reaching Supabase with the
    Encoder role. If the latest JAR still gives that error, redeploy the function above. The company-creation RPC also

@@ -348,6 +348,22 @@ select tests.expect_error($$select approve_ai_import_receipt(tests.payload('AI-E
   'administrator role required');
 select tests.expect_true((select count(*) from receipt_items) = 2 and (select count(*) from receipt_attachments) = 1, 'items and attachment rows were stored with the receipt');
 select tests.expect_true((select encoded_by from receipts where receipt_no = 'OR-001') = 'e0000000-0000-0000-0000-000000000002', 'encoded_by is the caller');
+select tests.expect_true(
+  (search_receipts_page('OR-001', null, null, '11111111-0000-0000-0000-000000000001', null, 10, 0)->>'total_count')::integer = 1
+  and search_receipts_page('OR-001', null, null, '11111111-0000-0000-0000-000000000001', null, 10, 0)
+    #>> '{receipts,0,receipt_no}' = 'OR-001'
+  and jsonb_array_length(search_receipts_page('OR-001', null, null, '11111111-0000-0000-0000-000000000001', null, 10, 0)
+    #> '{receipts,0,receipt_items}') = 2,
+  'receipt page filters on the server and returns nested receipt data and an exact count');
+select tests.expect_error($$select search_receipts_page(null, null, null, null, null, 101, 0)$$,
+  'Receipt page size');
+select tests.expect_error($$select search_receipts_page(null, null, null, null, null, null, 0)$$,
+  'Receipt page size');
+select tests.expect_true(
+  (search_receipts_page('OR-001', null, null, '11111111-0000-0000-0000-000000000001', null, 10, 100)->>'total_count')::integer = 1
+  and jsonb_array_length(search_receipts_page('OR-001', null, null, '11111111-0000-0000-0000-000000000001', null, 10, 100)
+    ->'receipts') = 0,
+  'an empty receipt page still returns the exact filtered count');
 select tests.expect_true((select save_receipt(jsonb_set(tests.payload('OR-001', '11111111-0000-0000-0000-000000000001', '300'), '{id}', to_jsonb((select id from receipts where receipt_no = 'OR-001')::text)))) = (select id from receipts where receipt_no = 'OR-001'), 'editing a receipt keeps its id and does not clash with itself');
 select tests.expect_true((select count(*) from receipt_items where receipt_id = (select id from receipts where receipt_no = 'OR-001')) = 2 and (select unit_price from receipt_items where description = 'Nails') = 300, 'editing replaces the items');
 select tests.expect_error($$select save_receipt(tests.payload('  or-001 ', '11111111-0000-0000-0000-000000000001'))$$, 'Duplicate receipt');
@@ -1095,6 +1111,118 @@ select tests.expect_true((select role = 'admin' and account_status = 'APPROVED' 
   from profiles where id = 'd0000000-0000-0000-0000-000000000008'),
   'public Admin registration creates an active account and company');
 reset role;
+
+create table public.cleanup_attachment_reference_probe(reference_data jsonb);
+insert into public.cleanup_attachment_reference_probe(reference_data)
+values ('{"details":{"object_path":"cleanup/other-table-ref.pdf"}}'::jsonb);
+
+insert into receipt_attachments(receipt_id, file_name, storage_path)
+select id, 'cleanup-receipt-ref.pdf', 'cleanup/receipt-ref.pdf'
+from receipts where receipt_no = 'AI-001';
+insert into project_billing_attachments(
+  company_id, billing_id, attachment_name, document_path, attachment_type
+)
+select company_id, id, 'cleanup-billing-ref.pdf', 'cleanup/billing-ref.pdf', 'application/pdf'
+from project_billings
+where idempotency_key = 'a4000000-0000-0000-0000-000000000025';
+
+insert into storage.objects(bucket_id, name, created_at) values
+  ('receipts', 'cleanup/orphan.pdf', now() - interval '31 days'),
+  ('receipts', 'cleanup/receipt-ref.pdf', now() - interval '31 days'),
+  ('receipts', 'cleanup/billing-ref.pdf', now() - interval '31 days'),
+  ('receipts', 'cleanup/other-table-ref.pdf', now() - interval '31 days'),
+  ('receipts', 'cleanup/young-orphan.pdf', now() - interval '29 days');
+
+create temp table cleanup_preview_result(result jsonb);
+insert into cleanup_preview_result
+select public.begin_receipt_storage_cleanup(30, 10, true);
+select tests.expect_true((select (result->>'candidate_count')::integer = 1
+  and (result->>'skipped_count')::integer = 3
+  and result->>'status' = 'completed'
+  and jsonb_array_length(result->'candidates') = 0
+  from cleanup_preview_result),
+  'preview finds only old unreferenced objects and reports referenced-object skips');
+select tests.expect_true((select count(*) = 1
+  from public.receipt_storage_cleanup_items i
+  join public.receipt_storage_cleanup_runs r on r.id = i.run_id
+  where r.dry_run and i.outcome = 'candidate'
+    and i.object_path_hash ~ '^[0-9a-f]{64}$'),
+  'cleanup audit stores a hashed identity rather than a raw object path');
+select tests.expect_true((select count(*) = 1 from storage.objects
+  where bucket_id = 'receipts' and name = 'cleanup/young-orphan.pdf'),
+  'objects younger than the grace period remain untouched');
+select tests.expect_error($$select public.begin_receipt_storage_cleanup(29, 1, true)$$,
+  'Grace period must be between 30');
+select tests.expect_error($$select public.begin_receipt_storage_cleanup(30, 101, true)$$,
+  'Batch limit must be between 1 and 100');
+
+create temp table cleanup_execution_result(result jsonb);
+do $$
+declare
+  v_started jsonb;
+  v_finished jsonb;
+  v_run_id uuid;
+  v_path text;
+  v_write_blocked boolean := false;
+begin
+  v_started := public.begin_receipt_storage_cleanup(30, 1, false);
+  v_run_id := (v_started->>'run_id')::uuid;
+  v_path := v_started->'candidates'->>0;
+  if v_path <> 'cleanup/orphan.pdf' then
+    raise exception 'FAIL cleanup selected unexpected path';
+  end if;
+  begin
+    insert into receipt_attachments(receipt_id, file_name, storage_path)
+    select id, 'cleanup-claim-test.pdf', v_path
+    from receipts where receipt_no = 'AI-001';
+  exception when others then
+    v_write_blocked := position('being cleaned up' in lower(sqlerrm)) > 0;
+  end;
+  if not v_write_blocked then
+    raise exception 'FAIL cleanup did not protect the candidate from a concurrent attachment';
+  end if;
+  if not public.recheck_receipt_storage_cleanup_candidate(v_run_id, v_path) then
+    raise exception 'FAIL cleanup rejected its still-unreferenced candidate';
+  end if;
+  delete from storage.objects where bucket_id = 'receipts' and name = v_path;
+  perform public.record_receipt_storage_cleanup_result(v_run_id, v_path, true);
+  v_finished := public.finish_receipt_storage_cleanup(v_run_id, array[v_path], '{}'::text[]);
+  insert into cleanup_execution_result values (v_finished);
+end $$;
+select tests.expect_true((select (result->>'candidate_count')::integer = 1
+  and (result->>'deleted_count')::integer = 1
+  and (result->>'skipped_count')::integer = 3
+  and result->>'status' = 'completed'
+  from cleanup_execution_result),
+  'bounded execution rechecks, deletes one candidate, and records referenced-object skips and final counts');
+select tests.expect_true(not exists (
+    select 1 from storage.objects
+    where bucket_id = 'receipts' and name = 'cleanup/orphan.pdf'
+  ) and exists (
+    select 1 from storage.objects
+    where bucket_id = 'receipts' and name = 'cleanup/receipt-ref.pdf'
+  ) and exists (
+    select 1 from storage.objects
+    where bucket_id = 'receipts' and name = 'cleanup/billing-ref.pdf'
+  ) and exists (
+    select 1 from storage.objects
+    where bucket_id = 'receipts' and name = 'cleanup/other-table-ref.pdf'
+  ),
+  'cleanup preserves receipt, billing, and other-table references');
+select tests.expect_true(not has_function_privilege(
+    'anon', 'public.begin_receipt_storage_cleanup(integer,integer,boolean)', 'EXECUTE')
+  and not has_function_privilege(
+    'authenticated', 'public.begin_receipt_storage_cleanup(integer,integer,boolean)', 'EXECUTE')
+  and has_function_privilege(
+    'service_role', 'public.begin_receipt_storage_cleanup(integer,integer,boolean)', 'EXECUTE')
+  and not has_function_privilege(
+    'authenticated', 'public.finish_receipt_storage_cleanup(uuid,text[],text[])', 'EXECUTE')
+  and not has_function_privilege(
+    'authenticated', 'public.record_receipt_storage_cleanup_result(uuid,text,boolean)', 'EXECUTE')
+  and not has_table_privilege('authenticated', 'public.receipt_storage_cleanup_runs', 'SELECT')
+  and not has_table_privilege('authenticated', 'public.receipt_storage_cleanup_items', 'SELECT'),
+  'cleanup controls and audit tables are restricted to server-side service role');
+drop table public.cleanup_attachment_reference_probe;
 
 select tests.expect_true((select relrowsecurity from pg_class where oid = 'public.ducky_ai_memory'::regclass),
   'Ducky memory has row-level security enabled');

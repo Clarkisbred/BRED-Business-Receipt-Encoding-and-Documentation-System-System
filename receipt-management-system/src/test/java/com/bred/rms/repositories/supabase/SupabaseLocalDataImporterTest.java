@@ -5,13 +5,18 @@ import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import com.bred.rms.repositories.RepositoryException;
+import com.bred.rms.support.FakeSupabase;
 
 import java.io.OutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalDateTime;
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class SupabaseLocalDataImporterTest {
@@ -31,7 +36,7 @@ class SupabaseLocalDataImporterTest {
         Path attachmentPath = tempDirectory.resolve("attachments").resolve(storagePath);
         Files.createDirectories(attachmentPath.getParent());
         Files.writeString(attachmentPath, "pdf-bytes");
-        Files.writeString(tempDirectory.resolve("data.json"), """
+        String localData = """
                 {
                   "version": 1,
                   "users": [{"id":"%s","email":"local@example.com"}],
@@ -52,11 +57,16 @@ class SupabaseLocalDataImporterTest {
                   }]
                 }
                 """.formatted(LOCAL_USER_ID, SUPPLIER_ID, PROJECT_ID, RECEIPT_ID, SUPPLIER_ID, PROJECT_ID,
-                storagePath, LOCAL_USER_ID, LOCAL_USER_ID));
+                storagePath, LOCAL_USER_ID, LOCAL_USER_ID);
+        Files.writeString(tempDirectory.resolve("data.json"), localData);
 
         try (TestEnv env = new TestEnv()) {
             env.fake.on("GET", "/rest/v1/profiles", 200,
                     "[{\"id\":\"" + CLOUD_USER_ID + "\",\"email\":\"LOCAL@example.com\"}]");
+            env.fake.on("GET", "/rest/v1/suppliers", 200, "[{\"id\":\"" + SUPPLIER_ID + "\"}]");
+            env.fake.on("GET", "/rest/v1/projects", 200, "[{\"id\":\"" + PROJECT_ID + "\",\"code\":\"BR-1\"}]");
+            env.fake.on("GET", "/rest/v1/receipts", 200, "[{\"id\":\"" + RECEIPT_ID
+                    + "\",\"supplier_id\":\"" + SUPPLIER_ID + "\",\"receipt_no\":\"R-1\"}]");
             env.fake.on("POST", "/rest/v1/suppliers", 201, "[]");
             env.fake.on("POST", "/rest/v1/projects", 201, "[]");
             env.fake.on("POST", "/storage/v1/object/receipts/", 200, "{}");
@@ -70,7 +80,23 @@ class SupabaseLocalDataImporterTest {
 
             var importer = new SupabaseLocalDataImporter(env.rest, new SupabaseReceiptRepository(env.rest),
                     new SupabaseAttachmentStore(env.rest));
-            var first = importer.importDirectory(tempDirectory);
+            var preview = importer.previewDirectory(tempDirectory);
+            assertTrue(preview.valid(), preview.errors().toString());
+            assertEquals(0, preview.suppliersToCreate());
+            assertEquals(1, preview.suppliersToUpdate());
+            assertEquals(0, preview.projectsToCreate());
+            assertEquals(1, preview.projectsToUpdate());
+            assertEquals(0, preview.receiptsToCreate());
+            assertEquals(1, preview.receiptsToUpdate());
+            assertEquals(1, preview.attachmentsToCopy());
+            assertEquals(1, preview.activityEntries());
+            assertEquals(1, preview.localUsers());
+            assertTrue(env.fake.requests().stream().noneMatch(SupabaseLocalDataImporterTest::isMutation),
+                    "preview must not mutate Cloud Database or Storage");
+
+            Files.writeString(tempDirectory.resolve("data.json"), "{not the reviewed snapshot}");
+            var first = importer.importDirectory(preview);
+            Files.writeString(tempDirectory.resolve("data.json"), localData);
             var second = importer.importDirectory(tempDirectory);
 
             assertEquals(1, first.suppliers());
@@ -149,8 +175,24 @@ class SupabaseLocalDataImporterTest {
 
             var importer = new SupabaseLocalDataImporter(env.rest, new SupabaseReceiptRepository(env.rest),
                     new SupabaseAttachmentStore(env.rest));
-            var first = importer.importExcel(workbookPath);
-            var retry = importer.importExcel(workbookPath);
+            var preview = importer.previewExcel(workbookPath);
+            assertTrue(preview.valid(), preview.errors().toString());
+            assertEquals(1, preview.suppliersToCreate());
+            assertEquals(1, preview.projectsToCreate());
+            assertEquals(1, preview.receiptsToImport());
+            assertEquals(0, preview.receiptsToSkip());
+            assertTrue(env.fake.requests().stream().noneMatch(SupabaseLocalDataImporterTest::isMutation),
+                    "preview must not mutate Cloud Database");
+            byte[] reviewedWorkbook = Files.readAllBytes(workbookPath);
+            Files.writeString(workbookPath, "The workbook changed after preview.");
+            var first = importer.importExcel(preview);
+            Files.write(workbookPath, reviewedWorkbook);
+            var retryPreview = importer.previewExcel(workbookPath);
+            assertTrue(retryPreview.valid(), retryPreview.errors().toString());
+            assertEquals(0, retryPreview.receiptsToImport());
+            assertEquals(1, retryPreview.receiptsToSkip());
+            assertTrue(retryPreview.duplicateReceipts().get(0).contains("R-EXCEL"));
+            var retry = importer.importExcel(retryPreview);
 
             assertEquals(1, first.suppliersCreated());
             assertEquals(1, first.projectsCreated());
@@ -165,6 +207,178 @@ class SupabaseLocalDataImporterTest {
             assertTrue(savedReceipt.contains("Printer paper"));
             assertTrue(savedReceipt.contains("Pens"), "multiple spreadsheet lines become one receipt with multiple items");
         }
+    }
+
+    @Test
+    void invalidExcelPreviewIncludesWorkbookAndRowContextWithoutWriting() throws Exception {
+        Path workbookPath = tempDirectory.resolve("invalid-receipts.xlsx");
+        try (XSSFWorkbook workbook = new XSSFWorkbook()) {
+            var sheet = workbook.createSheet("Receipts");
+            String[] columns = {"receipt_no", "date", "supplier_name", "supplier_tin",
+                    "item_description", "quantity", "unit_price"};
+            Row headers = sheet.createRow(0);
+            for (int i = 0; i < columns.length; i++) headers.createCell(i).setCellValue(columns[i]);
+            Row invalid = sheet.createRow(1);
+            invalid.createCell(0).setCellValue("R-INVALID");
+            invalid.createCell(1).setCellValue("2025-02-03");
+            invalid.createCell(3).setCellValue("123");
+            invalid.createCell(4).setCellValue("Part");
+            invalid.createCell(5).setCellValue(1);
+            invalid.createCell(6).setCellValue(2);
+            try (OutputStream output = Files.newOutputStream(workbookPath)) {
+                workbook.write(output);
+            }
+        }
+
+        try (TestEnv env = new TestEnv()) {
+            var importer = new SupabaseLocalDataImporter(env.rest, new SupabaseReceiptRepository(env.rest),
+                    new SupabaseAttachmentStore(env.rest));
+            var preview = importer.previewExcel(workbookPath);
+
+            assertFalse(preview.valid());
+            assertTrue(preview.errors().get(0).context().contains("invalid-receipts.xlsx"));
+            assertTrue(preview.errors().get(0).message().contains("Excel row 2"));
+            assertTrue(env.fake.requests().stream().noneMatch(SupabaseLocalDataImporterTest::isMutation),
+                    "invalid preview must not write to Cloud Database");
+        }
+    }
+
+    @Test
+    void invalidDirectoryPreviewReportsDataFileAndRowWithoutWriting() throws Exception {
+        Files.writeString(tempDirectory.resolve("data.json"), """
+                {
+                  "version": 1,
+                  "users": [],
+                  "suppliers": [],
+                  "projects": [],
+                  "receipts": [{"id":"invalid","receiptNo":"R-1"}],
+                  "activity": []
+                }
+                """);
+
+        try (TestEnv env = new TestEnv()) {
+            var importer = new SupabaseLocalDataImporter(env.rest, new SupabaseReceiptRepository(env.rest),
+                    new SupabaseAttachmentStore(env.rest));
+            var preview = importer.previewDirectory(tempDirectory);
+
+            assertFalse(preview.valid());
+            assertTrue(preview.errors().get(0).context().contains("data.json"));
+            assertTrue(preview.errors().get(0).message().contains("receipts[1]"));
+            assertTrue(env.fake.requests().stream().noneMatch(SupabaseLocalDataImporterTest::isMutation),
+                    "invalid preview must not write to Cloud Database");
+        }
+    }
+
+    @Test
+    void duplicateReceiptKeysWithinLocalDataBlockImportAndShowBothRows() throws Exception {
+        String secondReceiptId = "aaaaaaaa-0000-0000-0000-000000000002";
+        String data = localImportData("Acme", "123", "[]",
+                "[" + localReceipt(RECEIPT_ID, "R-1") + "," + localReceipt(secondReceiptId, " r-1 ") + "]",
+                "[]");
+        Files.writeString(tempDirectory.resolve("data.json"), data);
+
+        try (TestEnv env = new TestEnv()) {
+            configureLocalPreviewReads(env, "[]", "[]", "[]");
+            var importer = new SupabaseLocalDataImporter(env.rest, new SupabaseReceiptRepository(env.rest),
+                    new SupabaseAttachmentStore(env.rest));
+            var preview = importer.previewDirectory(tempDirectory);
+
+            assertFalse(preview.valid());
+            assertEquals(2, preview.receiptsToCreate());
+            assertEquals(1, preview.conflicts().size());
+            assertTrue(preview.conflicts().get(0).context().contains("data.json → receipts[2]"));
+            assertTrue(preview.conflicts().get(0).message().contains("receipts[1]"));
+            assertThrows(RepositoryException.class, () -> importer.importDirectory(preview));
+            assertTrue(env.fake.requests().stream().noneMatch(SupabaseLocalDataImporterTest::isMutation));
+        }
+    }
+
+    @Test
+    void receiptKeyOwnedByDifferentCloudReceiptBlocksLocalImport() throws Exception {
+        String data = localImportData("Acme", "123", "[]",
+                "[" + localReceipt(RECEIPT_ID, "R-1") + "]", "[]");
+        Files.writeString(tempDirectory.resolve("data.json"), data);
+        String otherCloudId = "99999999-0000-0000-0000-000000000001";
+        String cloudReceipt = "[{\"id\":\"" + otherCloudId + "\",\"supplier_id\":\"" + SUPPLIER_ID
+                + "\",\"receipt_no\":\" r-1 \"}]";
+
+        try (TestEnv env = new TestEnv()) {
+            configureLocalPreviewReads(env, "[]", "[]", cloudReceipt);
+            var importer = new SupabaseLocalDataImporter(env.rest, new SupabaseReceiptRepository(env.rest),
+                    new SupabaseAttachmentStore(env.rest));
+            var preview = importer.previewDirectory(tempDirectory);
+
+            assertFalse(preview.valid());
+            assertEquals(1, preview.receiptsToCreate());
+            assertEquals(1, preview.conflicts().size());
+            assertTrue(preview.conflicts().get(0).context().contains("data.json → receipts[1]"));
+            assertTrue(preview.conflicts().get(0).message().contains(otherCloudId));
+            assertThrows(RepositoryException.class, () -> importer.importDirectory(preview));
+            assertTrue(env.fake.requests().stream().noneMatch(SupabaseLocalDataImporterTest::isMutation));
+        }
+    }
+
+    @Test
+    void requiredSupplierProjectAndActivityFieldsFailPreviewBeforeAnyWrite() throws Exception {
+        String emptySuppliers = """
+                {"version":1,"users":[],"suppliers":[{"id":"%s","businessName":" ","tin":"123"}],
+                 "projects":[],"receipts":[],"activity":[]}
+                """.formatted(SUPPLIER_ID);
+        String emptyProjects = """
+                {"version":1,"users":[],"suppliers":[{"id":"%s","businessName":"Acme","tin":"123"}],
+                 "projects":[{"id":"%s","name":"Bridge","code":" "}],"receipts":[],"activity":[]}
+                """.formatted(SUPPLIER_ID, PROJECT_ID);
+        String emptyActions = """
+                {"version":1,"users":[],"suppliers":[],"projects":[],"receipts":[],
+                 "activity":[{"at":"2025-01-02T00:00:00Z","userName":"Local User","detail":"x"}]}
+                """;
+        List<String> invalidFiles = List.of(emptySuppliers, emptyProjects, emptyActions);
+        List<String> expected = List.of("businessName is required", "code is required", "action is required");
+
+        for (int i = 0; i < invalidFiles.size(); i++) {
+            Path folder = tempDirectory.resolve("invalid-" + i);
+            Files.createDirectories(folder);
+            Files.writeString(folder.resolve("data.json"), invalidFiles.get(i));
+            try (TestEnv env = new TestEnv()) {
+                var importer = new SupabaseLocalDataImporter(env.rest, new SupabaseReceiptRepository(env.rest),
+                        new SupabaseAttachmentStore(env.rest));
+                var preview = importer.previewDirectory(folder);
+
+                assertFalse(preview.valid());
+                assertTrue(preview.errors().get(0).message().contains(expected.get(i)));
+                assertTrue(preview.errors().get(0).message().contains("data.json"));
+                assertTrue(env.fake.requests().stream().noneMatch(SupabaseLocalDataImporterTest::isMutation));
+            }
+        }
+    }
+
+    private static boolean isMutation(FakeSupabase.Request request) {
+        return !request.method().equals("GET") && !request.method().equals("HEAD");
+    }
+
+    private static void configureLocalPreviewReads(TestEnv env, String suppliers, String projects,
+                                                   String receipts) {
+        env.fake.on("GET", "/rest/v1/profiles", 200, "[]")
+                .on("GET", "/rest/v1/suppliers", 200, suppliers)
+                .on("GET", "/rest/v1/projects", 200, projects)
+                .on("GET", "/rest/v1/receipts", 200, receipts);
+    }
+
+    private static String localImportData(String supplierName, String tin, String projects,
+                                         String receipts, String activity) {
+        return """
+                {"version":1,"users":[],"suppliers":[{"id":"%s","businessName":"%s","tin":"%s"}],
+                 "projects":%s,"receipts":%s,"activity":%s}
+                """.formatted(SUPPLIER_ID, supplierName, tin, projects, receipts, activity);
+    }
+
+    private static String localReceipt(String id, String receiptNo) {
+        return """
+                {"id":"%s","receiptNo":"%s","date":"2025-01-02","type":"official_receipt",
+                 "supplierId":"%s","projectId":null,"items":[{"description":"Part","quantity":"1","unitPrice":"5"}],
+                 "discount":"0","vat":"0","additionalCharges":"0","attachments":[],
+                 "createdAt":"2025-01-02T00:00:00Z","modifiedAt":"2025-01-02T00:00:00Z"}
+                """.formatted(id, receiptNo, SUPPLIER_ID);
     }
 
     private static void addExcelRow(Row row, String receiptNo, String item) {

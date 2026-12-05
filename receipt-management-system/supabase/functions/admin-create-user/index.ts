@@ -1,4 +1,5 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { passwordValidationError } from "../_shared/password.ts";
 
 type RequestBody = {
   email: string;
@@ -42,9 +43,8 @@ function parseRequestBody(value: unknown): RequestBody {
     || typeof body.full_name !== "string" || !body.full_name.trim()) {
     throw new HttpError(400, "email, password, and full_name are required.");
   }
-  if (body.password.length < 6) {
-    throw new HttpError(400, "Password must be at least 6 characters.");
-  }
+  const passwordError = passwordValidationError(body.password);
+  if (passwordError) throw new HttpError(400, passwordError);
   if (body.role !== "admin" && body.role !== "encoder" && body.role !== "creator") {
     throw new HttpError(400, "Invalid role.");
   }

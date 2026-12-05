@@ -1,0 +1,77 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: receipt-management-system/web-app/package-lock.json
+
+      - name: Set up Deno
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+
+      - name: Test shared Edge Function validation
+        run: deno test receipt-management-system/supabase/functions/_shared/password.test.ts
+
+      - name: Test Java application
+        working-directory: receipt-management-system
+        run: mvn --batch-mode --no-transfer-progress clean test
+
+      - name: Install frontend dependencies
+        working-directory: receipt-management-system/web-app
+        run: npm ci
+
+      - name: Audit npm dependencies
+        working-directory: receipt-management-system/web-app
+        run: npm audit --audit-level=high
+
+      - name: Test frontend
+        working-directory: receipt-management-system/web-app
+        run: npm test
+
+      - name: Build frontend
+        working-directory: receipt-management-system/web-app
+        run: npm run build
+
+      - name: Validate database migrations and policies
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes postgresql-16
+          PGBIN=/usr/lib/postgresql/16/bin bash receipt-management-system/database/validate.sh
+
+      - name: Scan repository dependencies
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          scan-type: fs
+          scan-ref: .
+          scanners: vuln
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+          format: table
