@@ -2,14 +2,10 @@ package com.bred.rms.ui.theme;
 
 import java.awt.Color;
 import java.awt.Font;
-import java.awt.GraphicsEnvironment;
 import java.lang.reflect.InvocationTargetException;
-import java.util.Arrays;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Consumer;
 import java.util.prefs.BackingStoreException;
@@ -132,7 +128,7 @@ public final class ThemeManager {
     public static void installSaved() { 
         appearance = Appearance.fromPreference(PREFS.get(KEY_APPEARANCE, Appearance.DEFAULT.name()));
         accentOverride = parseHex(PREFS.get(KEY_ACCENT, ""), null);
-        apply(PREFS.getBoolean(KEY_DARK, false));
+        apply(PREFS.getBoolean(KEY_DARK, false), appearance, accentOverride, false);
     }
 
     /** Sets and persists a custom accent color, or {@code null} to use the theme accent. */
@@ -164,7 +160,11 @@ public final class ThemeManager {
     }
 
     private static void apply(boolean useDark, Appearance selectedAppearance, Color selectedAccent) {
-        Runnable update = () -> applyOnEventDispatchThread(useDark, selectedAppearance, selectedAccent);
+        apply(useDark, selectedAppearance, selectedAccent, true);
+    }
+
+    private static void apply(boolean useDark, Appearance selectedAppearance, Color selectedAccent, boolean animate) {
+        Runnable update = () -> applyOnEventDispatchThread(useDark, selectedAppearance, selectedAccent, animate);
         if (SwingUtilities.isEventDispatchThread()) {
             update.run();
             return;
@@ -183,8 +183,8 @@ public final class ThemeManager {
     }
 
     private static void applyOnEventDispatchThread(boolean useDark, Appearance selectedAppearance,
-                                                   Color selectedAccent) {
-        FlatAnimatedLafChange.showSnapshot();
+                                                   Color selectedAccent, boolean animate) {
+        if (animate) FlatAnimatedLafChange.showSnapshot();
         try {
             dark = useDark;
             appearance = selectedAppearance;
@@ -233,7 +233,7 @@ public final class ThemeManager {
             FlatLaf.updateUI();
             for (Consumer<Boolean> listener : listeners) listener.accept(dark);
         } finally {
-            FlatAnimatedLafChange.hideSnapshotWithAnimation();
+            if (animate) FlatAnimatedLafChange.hideSnapshotWithAnimation();
         }
     }
 
@@ -259,15 +259,7 @@ public final class ThemeManager {
     /** Returns the shared base font used by the application interface. */
     private static Font baseFont() {
         if (cachedBaseFont != null) return cachedBaseFont;
-        Set<String> available = new HashSet<>(Arrays.asList(
-                GraphicsEnvironment.getLocalGraphicsEnvironment().getAvailableFontFamilyNames()));
-        for (String family : new String[] {"Inter", "Segoe UI", "Arial"}) {
-            if (available.contains(family)) {
-                cachedBaseFont = new Font(family, Font.PLAIN, 14);
-                return cachedBaseFont;
-            }
-        }
-        cachedBaseFont = new Font(Font.SANS_SERIF, Font.PLAIN, 14);
+        cachedBaseFont = new Font("Segoe UI", Font.PLAIN, 14);
         return cachedBaseFont;
     }
 }

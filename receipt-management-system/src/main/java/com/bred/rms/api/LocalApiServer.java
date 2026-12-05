@@ -197,6 +197,7 @@ public final class LocalApiServer implements AutoCloseable {
     private static final Logger LOGGER = Logger.getLogger(LocalApiServer.class.getName());
     private static final int MAX_REQUEST_BYTES = 64 * 1024;
     private static final int MAX_RECEIPT_REQUEST_BYTES = 15 * 1024 * 1024;
+    private static final int MAX_DUCKY_REQUEST_BYTES = 68 * 1024 * 1024;
     private static final int MAX_STATIC_RESOURCE_BYTES = 10 * 1024 * 1024;
     private static final int TOKEN_BYTES = 32;
     private static final Pattern EMAIL = Pattern.compile("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$");
@@ -668,8 +669,10 @@ public final class LocalApiServer implements AutoCloseable {
                 if ("GET".equals(method)) {
                     sendJson(exchange, 200, backend.modulePage(module, table));
                 } else if ("POST".equals(method)) {
-                    JsonNode request = readJson(exchange, module == Module.RECEIPTS || module == Module.CONSTRUCTION
-                            ? MAX_RECEIPT_REQUEST_BYTES : MAX_REQUEST_BYTES);
+                    int maxRequestBytes = module == Module.RECEIPTS || module == Module.CONSTRUCTION
+                            ? MAX_RECEIPT_REQUEST_BYTES
+                            : module == Module.DUCKY ? MAX_DUCKY_REQUEST_BYTES : MAX_REQUEST_BYTES;
+                    JsonNode request = readJson(exchange, maxRequestBytes);
                     String action = request.path("action").asText("");
                     String id = request.path("id").isTextual() ? request.path("id").asText() : null;
                     sendJson(exchange, 200, backend.moduleAction(module, action, id, request.get("values")));

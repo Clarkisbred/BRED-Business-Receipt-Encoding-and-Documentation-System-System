@@ -40,6 +40,11 @@ body {
   background: var(--page-bg);
 }
 
+:root.theme-transitioning body,
+:root.theme-transitioning body * {
+  transition: color 180ms ease, background-color 180ms ease, border-color 180ms ease, box-shadow 180ms ease;
+}
+
 button,
 input,
 select,
@@ -353,6 +358,13 @@ button:disabled {
   max-width: 1600px;
   margin: 0 auto;
   padding: 24px;
+}
+
+.workspace-module-loading {
+  min-height: 180px;
+  padding: 28px;
+  color: var(--muted);
+  font-size: 13px;
 }
 
 .workspace-view-transition,
@@ -4813,6 +4825,99 @@ tbody td:nth-child(3) {
   border-radius: 8px;
 }
 
+.ducky-composer-field {
+  position: relative;
+}
+
+.ducky-composer-field textarea {
+  padding-left: 62px;
+}
+
+.ducky-attach {
+  position: absolute;
+  bottom: 8px;
+  left: 8px;
+  display: grid;
+  width: 44px;
+  height: 44px;
+  place-items: center;
+  padding: 0;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  cursor: pointer;
+}
+
+.ducky-attach:hover:not(:disabled) {
+  color: var(--accent-dark);
+  background: var(--accent-soft);
+}
+
+.ducky-attach:focus-visible,
+.ducky-remove-attachment:focus-visible {
+  outline: 2px solid var(--accent-dark);
+  outline-offset: 2px;
+}
+
+.ducky-attach:disabled,
+.ducky-remove-attachment:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.ducky-pending-attachments,
+.ducky-message-attachments {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ducky-pending-attachments li,
+.ducky-message-attachments li {
+  display: inline-flex;
+  min-width: 0;
+  align-items: center;
+  gap: 3px;
+  padding: 3px 6px 3px 10px;
+  color: var(--text);
+  font-size: 11px;
+  background: var(--surface-muted);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+}
+
+.ducky-pending-attachments li > span {
+  overflow: hidden;
+  max-width: 240px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ducky-remove-attachment {
+  display: grid;
+  width: 32px;
+  height: 32px;
+  flex: 0 0 auto;
+  place-items: center;
+  padding: 0;
+  color: var(--muted);
+  font-size: 17px;
+  line-height: 1;
+  background: transparent;
+  border: 0;
+  border-radius: 50%;
+  cursor: pointer;
+}
+
+.ducky-remove-attachment:hover:not(:disabled) {
+  color: var(--danger);
+  background: var(--danger-soft);
+}
+
 .messenger-composer textarea:focus,
 .ducky-composer textarea:focus {
   border-color: var(--accent);
@@ -5282,6 +5387,11 @@ tbody td:nth-child(3) {
     scroll-behavior: auto !important;
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+
+  :root.theme-transitioning body,
+  :root.theme-transitioning body * {
     transition-duration: 0.01ms !important;
   }
 

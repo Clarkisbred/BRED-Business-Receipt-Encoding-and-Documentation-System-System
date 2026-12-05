@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useMemo, useState, type ReactNode
 import { desktopRequest, loadDesktopTheme, type BredTheme } from '../api/desktop';
 
 const STORAGE_KEY = 'bred.react-theme';
+const THEME_CHANGE_EVENT = 'bred-theme-change';
 const removedAppearances = new Set(['MODERN_GLASS', 'MIDNIGHT_BLUE', 'CLEAN_LIGHT', 'GRAPHITE']);
 
 const fallbackTheme: BredTheme = {
@@ -39,7 +40,9 @@ function readStoredTheme(): BredTheme | null {
   }
 }
 
-function applyTheme(theme: BredTheme): void {
+let themeTransitionTimer = 0;
+
+function applyTheme(theme: BredTheme, animate = false): void {
   const root = document.documentElement;
   const values: Record<string, string> = {
     '--page-bg': theme.background,
@@ -63,11 +66,20 @@ function applyTheme(theme: BredTheme): void {
     '--chart-4': theme.chart4,
     '--chart-5': theme.chart5,
   };
+  if (animate) {
+    window.clearTimeout(themeTransitionTimer);
+    root.classList.add('theme-transitioning');
+  }
   for (const [name, value] of Object.entries(values)) root.style.setProperty(name, value);
   root.dataset.theme = theme.appearance;
   root.dataset.mode = theme.dark ? 'dark' : 'light';
   root.style.setProperty('color-scheme', theme.dark ? 'dark' : 'light');
   localStorage.setItem(STORAGE_KEY, JSON.stringify(theme));
+  if (animate) {
+    themeTransitionTimer = window.setTimeout(() => {
+      root.classList.remove('theme-transitioning');
+    }, 240);
+  }
 }
 
 const initialTheme = readStoredTheme() ?? fallbackTheme;
@@ -80,25 +92,32 @@ export function BredThemeProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     let active = true;
-    const sync = async () => {
+    const updateTheme = (next: BredTheme, animate: boolean) => {
+      if (!active) return;
+      setTheme((current) => {
+        if (JSON.stringify(current) === JSON.stringify(next)) return current;
+        applyTheme(next, animate);
+        return next;
+      });
+    };
+    const handleThemeChange = (event: Event) => {
+      const next = (event as CustomEvent<BredTheme>).detail;
+      if (next) updateTheme(next, true);
+    };
+    const loadTheme = async () => {
       try {
         const nativeTheme = await loadDesktopTheme();
         const next = nativeTheme ?? await desktopRequest<BredTheme>('/api/v1/theme');
-        if (!active) return;
-        setTheme((current) => {
-          if (JSON.stringify(current) === JSON.stringify(next)) return current;
-          applyTheme(next);
-          return next;
-        });
+        updateTheme(next, false);
       } catch {
         // Persisted Java theme remains active if the local service is temporarily unavailable.
       }
     };
-    void sync();
-    const timer = window.setInterval(() => void sync(), 750);
+    window.addEventListener(THEME_CHANGE_EVENT, handleThemeChange);
+    void loadTheme();
     return () => {
       active = false;
-      window.clearInterval(timer);
+      window.removeEventListener(THEME_CHANGE_EVENT, handleThemeChange);
     };
   }, []);
 

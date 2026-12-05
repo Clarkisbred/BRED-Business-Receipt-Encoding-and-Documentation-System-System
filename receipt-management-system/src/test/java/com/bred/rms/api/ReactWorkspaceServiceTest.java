@@ -293,6 +293,25 @@ class ReactWorkspaceServiceTest {
     }
 
     @Test
+    void validatesDuckyAttachmentTypesAndEncodedContents() throws Exception {
+        User creator = new User(UUID.randomUUID(), "Creator", "creator@example.test", Role.CREATOR, true);
+        ReactWorkspaceService service = new ReactWorkspaceService(AppContext.forTesting(
+                creator, null, null, null, null));
+
+        IllegalArgumentException unsupported = assertThrows(IllegalArgumentException.class,
+                () -> service.apply(Module.DUCKY, "ask", null, JSON.readTree(
+                        "{\"question\":\"Summarize this\",\"attachments\":["
+                                + "{\"name\":\"notes.exe\",\"data\":\"dGVzdA==\"}]}")));
+        assertTrue(unsupported.getMessage().contains("Ducky supports"));
+
+        IllegalArgumentException malformed = assertThrows(IllegalArgumentException.class,
+                () -> service.apply(Module.DUCKY, "ask", null, JSON.readTree(
+                        "{\"question\":\"Summarize this\",\"attachments\":["
+                                + "{\"name\":\"notes.txt\",\"data\":\"not-base64!\"}]}")));
+        assertTrue(malformed.getMessage().contains("attachment could not be read"));
+    }
+
+    @Test
     void requiresProjectsAndUsesOnlyDatabaseSupportedMapMarkerStatuses() throws Exception {
         User creator = new User(UUID.randomUUID(), "Creator", "creator@example.test", Role.CREATOR, true);
         Fakes.Projects projectRepository = new Fakes.Projects();

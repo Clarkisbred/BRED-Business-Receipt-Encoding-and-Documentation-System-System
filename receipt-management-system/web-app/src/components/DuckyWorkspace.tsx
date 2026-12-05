@@ -16,6 +16,7 @@ interface DuckyMessage {
   role: 'user' | 'assistant';
   content: string;
   createdAt: string;
+  attachments?: string[];
 }
 
 interface DuckyConversation {
@@ -59,15 +60,40 @@ function promptHistory(messages: DuckyMessage[]): string[] {
   return history.reverse();
 }
 
+const DUCKY_ATTACHMENT_EXTENSIONS = new Set([
+  'xlsx', 'xls', 'csv', 'pdf', 'docx', 'pptx', 'txt', 'md', 'json',
+  'png', 'jpg', 'jpeg', 'bmp', 'tif', 'tiff',
+]);
+const MAX_DUCKY_ATTACHMENT_COUNT = 10;
+const MAX_DUCKY_ATTACHMENT_BYTES = 20 * 1024 * 1024;
+const MAX_DUCKY_TOTAL_ATTACHMENT_BYTES = 50 * 1024 * 1024;
+
+function fileAsBase64(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error(`Could not read ${file.name}. Please choose it again.`));
+    reader.onload = () => {
+      if (typeof reader.result !== 'string') {
+        reject(new Error(`Could not read ${file.name}. Please choose it again.`));
+        return;
+      }
+      resolve(reader.result.slice(reader.result.indexOf(',') + 1));
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
 export function DuckyWorkspace({ active, userId, userName, userEmail }: DuckyWorkspaceProps) {
   const [conversations, setConversations] = useState<DuckyConversation[]>(() => [createConversation()]);
   const [activeId, setActiveId] = useState(() => conversations[0]?.id ?? '');
   const [question, setQuestion] = useState('');
+  const [attachments, setAttachments] = useState<File[]>([]);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [typing, setTyping] = useState<{ messageId: string; content: string } | null>(null);
   const [announcedResponse, setAnnouncedResponse] = useState('');
   const transcriptRef = useRef<HTMLDivElement>(null);
+  const attachmentInputRef = useRef<HTMLInputElement>(null);
   const previousUserId = useRef(userId);
   const typingMessageId = typing?.messageId;
 
@@ -78,6 +104,7 @@ export function DuckyWorkspace({ active, userId, userName, userEmail }: DuckyWor
     setConversations([next]);
     setActiveId(next.id);
     setQuestion('');
+    setAttachments([]);
     setError(null);
     setTyping(null);
     setAnnouncedResponse('');
@@ -128,15 +155,54 @@ export function DuckyWorkspace({ active, userId, userName, userEmail }: DuckyWor
     setConversations((current) => [conversation, ...current]);
     setActiveId(conversation.id);
     setQuestion('');
+    setAttachments([]);
     setError(null);
     setAnnouncedResponse('');
   }
 
+  function addAttachments(fileList: FileList | null) {
+    if (!fileList?.length) return;
+    const incoming = Array.from(fileList);
+    const next = [...attachments];
+    for (const file of incoming) {
+      const extension = file.name.split('.').pop()?.toLowerCase() ?? '';
+      if (!DUCKY_ATTACHMENT_EXTENSIONS.has(extension)) {
+        setError('Choose a supported document or image file.');
+        return;
+      }
+      if (file.size === 0) {
+        setError(`${file.name} is empty. Choose a different file.`);
+        return;
+      }
+      if (file.size > MAX_DUCKY_ATTACHMENT_BYTES) {
+        setError('Each attachment must be 20 MiB or smaller.');
+        return;
+      }
+      if (next.some((existing) => existing.name === file.name
+          && existing.size === file.size && existing.lastModified === file.lastModified)) {
+        continue;
+      }
+      next.push(file);
+    }
+    if (next.length > MAX_DUCKY_ATTACHMENT_COUNT) {
+      setError(`Attach no more than ${MAX_DUCKY_ATTACHMENT_COUNT} files at a time.`);
+      return;
+    }
+    if (next.reduce((total, file) => total + file.size, 0) > MAX_DUCKY_TOTAL_ATTACHMENT_BYTES) {
+      setError('Attachments must total 50 MiB or less.');
+      return;
+    }
+    setAttachments(next);
+    setError(null);
+  }
+
   async function askDucky(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const prompt = question.trim();
+    const prompt = question.trim()
+      || (attachments.length > 0 ? 'Please review the attached document and summarize its contents.' : '');
     const conversation = activeConversation;
     if (!prompt || !conversation || sending) return;
+    const selectedAttachments = attachments;
 
     setSending(true);
     setError(null);
@@ -145,6 +211,7 @@ export function DuckyWorkspace({ active, userId, userName, userEmail }: DuckyWor
       role: 'user',
       content: prompt,
       createdAt: new Date().toISOString(),
+      attachments: selectedAttachments.map((file) => file.name),
     };
     updateConversation(conversation.id, (current) => ({
       ...current,
@@ -153,9 +220,14 @@ export function DuckyWorkspace({ active, userId, userName, userEmail }: DuckyWor
     }));
 
     try {
+      const encodedAttachments = await Promise.all(selectedAttachments.map(async (file) => ({
+        name: file.name,
+        data: await fileAsBase64(file),
+      })));
       const response = await saveModuleRecord('DUCKY', 'ask', {
         question: prompt,
         history: promptHistory(conversation.messages),
+        ...(encodedAttachments.length > 0 ? { attachments: encodedAttachments } : {}),
       });
       const answer = response.rows[0]?.values.answer;
       if (typeof answer !== 'string' || !answer.trim()) {
@@ -173,7 +245,10 @@ export function DuckyWorkspace({ active, userId, userName, userEmail }: DuckyWor
       }));
       setTyping({ messageId: assistantMessage.id, content: '' });
       setAnnouncedResponse('');
-      if (activeId === conversation.id) setQuestion('');
+      if (activeId === conversation.id) {
+        setQuestion('');
+        setAttachments([]);
+      }
     } catch (askError) {
       updateConversation(conversation.id, (current) => ({
         ...current,
@@ -207,6 +282,7 @@ export function DuckyWorkspace({ active, userId, userName, userEmail }: DuckyWor
               aria-current={conversation.id === activeConversation?.id ? 'page' : undefined}
               onClick={() => {
                 setActiveId(conversation.id);
+                setAttachments([]);
                 setError(null);
               }}
             >
@@ -246,6 +322,11 @@ export function DuckyWorkspace({ active, userId, userName, userEmail }: DuckyWor
                       email={userEmail}
                     />}
                 <div className={`ducky-message-content${typing?.messageId === message.id ? ' is-typewriting' : ''}`}>
+                  {message.attachments && message.attachments.length > 0 && (
+                    <ul className="ducky-message-attachments" aria-label="Attached files">
+                      {message.attachments.map((fileName) => <li key={fileName}>{fileName}</li>)}
+                    </ul>
+                  )}
                   {message.role === 'assistant' ? (
                     <DuckyMarkdown
                       content={typing?.messageId === message.id ? typing.content : message.content}
@@ -286,24 +367,68 @@ export function DuckyWorkspace({ active, userId, userName, userEmail }: DuckyWor
 
         <form className="ducky-composer" onSubmit={(event) => void askDucky(event)}>
           <label className="visually-hidden" htmlFor="ducky-question">Message Ducky</label>
-          <textarea
-            id="ducky-question"
-            value={question}
-            onChange={(event) => setQuestion(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
-                event.preventDefault();
-                event.currentTarget.form?.requestSubmit();
-              }
-            }}
-            maxLength={4000}
-            rows={2}
-            placeholder="Message Ducky… (Enter to send, Shift+Enter for a new line)"
-            disabled={sending}
-          />
+          <div className="ducky-composer-field">
+            <textarea
+              id="ducky-question"
+              value={question}
+              onChange={(event) => setQuestion(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
+                  event.preventDefault();
+                  event.currentTarget.form?.requestSubmit();
+                }
+              }}
+              maxLength={4000}
+              rows={2}
+              placeholder="Message Ducky… (Enter to send, Shift+Enter for a new line)"
+              disabled={sending}
+            />
+            <button
+              className="ducky-attach"
+              type="button"
+              aria-label="Attach files"
+              title="Attach files"
+              disabled={sending}
+              onClick={() => attachmentInputRef.current?.click()}
+            >
+              <Plus size={18} aria-hidden="true" />
+            </button>
+            <input
+              ref={attachmentInputRef}
+              hidden
+              type="file"
+              aria-hidden="true"
+              tabIndex={-1}
+              accept={[...DUCKY_ATTACHMENT_EXTENSIONS].map((extension) => `.${extension}`).join(',')}
+              multiple
+              disabled={sending}
+              onChange={(event) => {
+                addAttachments(event.currentTarget.files);
+                event.currentTarget.value = '';
+              }}
+            />
+          </div>
+          {attachments.length > 0 && (
+            <ul className="ducky-pending-attachments" aria-label="Files ready to send">
+              {attachments.map((file, index) => (
+                <li key={`${file.name}-${file.size}-${file.lastModified}`}>
+                  <span>{file.name}</span>
+                  <button
+                    className="ducky-remove-attachment"
+                    type="button"
+                    aria-label={`Remove ${file.name}`}
+                    disabled={sending}
+                    onClick={() => setAttachments((current) => current.filter((_, itemIndex) => itemIndex !== index))}
+                  >
+                    <span aria-hidden="true">×</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
           <div className="ducky-composer-footer">
-            <p>Your prompt and chat context are sent to the configured AI provider. BRED records are excluded unless you approve their use.</p>
-            <button className="button button-primary ducky-send" type="submit" disabled={sending || !question.trim()}>
+            <p>Your prompt and chat context are sent to the configured AI provider. Attachments are read locally and not shared. BRED records are excluded unless you approve their use.</p>
+            <button className="button button-primary ducky-send" type="submit" disabled={sending || (!question.trim() && attachments.length === 0)}>
               <Send size={16} aria-hidden="true" />
               <span>{sending ? 'Thinking…' : 'Send'}</span>
             </button>

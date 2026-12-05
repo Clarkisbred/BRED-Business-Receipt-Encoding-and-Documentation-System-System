@@ -1,17 +1,23 @@
-import { useEffect, useState } from 'react';
-import { Dashboard } from './components/Dashboard';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { Login } from './components/Login';
 import { Sidebar, SIDEBAR_WIDTH_PX, visibleNavigation } from './components/Sidebar';
-import { ModuleWorkspace } from './components/ModuleWorkspace';
-import { MessagesWorkspace } from './components/MessagesWorkspace';
-import { DuckyWorkspace } from './components/DuckyWorkspace';
-import { BroadcastAnnouncement } from './components/BroadcastAnnouncement';
-import { ConstructionWorkspace } from './components/ConstructionWorkspace';
 import { ProfileAvatar } from './components/IdentityAvatar';
 import { useAuth } from './auth/AuthProvider';
 import type { ModuleKey } from './types';
 import { desktopRequest } from './api/desktop';
 import { toast } from 'sonner';
+
+const Dashboard = lazy(() => import('./components/Dashboard').then((module) => ({ default: module.Dashboard })));
+const ModuleWorkspace = lazy(() => import('./components/ModuleWorkspace')
+  .then((module) => ({ default: module.ModuleWorkspace })));
+const MessagesWorkspace = lazy(() => import('./components/MessagesWorkspace')
+  .then((module) => ({ default: module.MessagesWorkspace })));
+const DuckyWorkspace = lazy(() => import('./components/DuckyWorkspace')
+  .then((module) => ({ default: module.DuckyWorkspace })));
+const BroadcastAnnouncement = lazy(() => import('./components/BroadcastAnnouncement')
+  .then((module) => ({ default: module.BroadcastAnnouncement })));
+const ConstructionWorkspace = lazy(() => import('./components/ConstructionWorkspace')
+  .then((module) => ({ default: module.ConstructionWorkspace })));
 
 const moduleKeys = new Set<string>([
   'DASHBOARD', 'MESSAGES', 'DUCKY', 'RECEIPTS', 'PROJECTS', 'LIVE_MAP', 'CONSTRUCTION',
@@ -61,6 +67,11 @@ function LoadingScreen() {
 export function App() {
   const { status, profile, signOut } = useAuth();
   const [activeModule, setActiveModule] = useState<ModuleKey>('DASHBOARD');
+  const [duckyVisited, setDuckyVisited] = useState(false);
+
+  useEffect(() => {
+    if (activeModule === 'DUCKY') setDuckyVisited(true);
+  }, [activeModule]);
 
   useEffect(() => {
     if (!profile) return;
@@ -138,30 +149,38 @@ export function App() {
         </header>
 
         <main className="workspace-content">
-          <div key={activeModule} className="workspace-view-transition">
-            {activeModule === 'DASHBOARD'
-              ? <Dashboard />
-              : activeModule === 'MESSAGES'
-                ? <MessagesWorkspace currentUserId={profile.id} currentUserRole={profile.role} />
-                : activeModule === 'CONSTRUCTION'
-                  ? <ConstructionWorkspace view="construction" />
-                  : activeModule === 'BILLING_FINANCE'
-                    ? <ConstructionWorkspace view="billing" />
-                    : activeModule === 'ROYALTIES'
-                      ? <ConstructionWorkspace view="royalties" />
-                      : activeModule !== 'DUCKY'
-                        ? <ModuleWorkspace module={activeModule} />
-                        : null}
-          </div>
-          <DuckyWorkspace
-            active={activeModule === 'DUCKY'}
-            userId={profile.id}
-            userName={profile.fullName}
-            userEmail={profile.email}
-          />
+          <Suspense fallback={<div className="workspace-module-loading" role="status">Loading workspace…</div>}>
+            <div key={activeModule} className="workspace-view-transition">
+              {activeModule === 'DASHBOARD'
+                ? <Dashboard />
+                : activeModule === 'MESSAGES'
+                  ? <MessagesWorkspace currentUserId={profile.id} currentUserRole={profile.role} />
+                  : activeModule === 'CONSTRUCTION'
+                    ? <ConstructionWorkspace view="construction" />
+                    : activeModule === 'BILLING_FINANCE'
+                      ? <ConstructionWorkspace view="billing" />
+                      : activeModule === 'ROYALTIES'
+                        ? <ConstructionWorkspace view="royalties" />
+                        : activeModule !== 'DUCKY'
+                          ? <ModuleWorkspace module={activeModule} />
+                          : null}
+            </div>
+          </Suspense>
+          {duckyVisited && (
+            <Suspense fallback={<div className="workspace-module-loading" role="status">Loading Ducky…</div>}>
+              <DuckyWorkspace
+                active={activeModule === 'DUCKY'}
+                userId={profile.id}
+                userName={profile.fullName}
+                userEmail={profile.email}
+              />
+            </Suspense>
+          )}
         </main>
       </div>
-      <BroadcastAnnouncement userId={profile.id} />
+      <Suspense fallback={null}>
+        <BroadcastAnnouncement userId={profile.id} />
+      </Suspense>
     </div>
   );
 }

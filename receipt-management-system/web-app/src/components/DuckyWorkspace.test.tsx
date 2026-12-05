@@ -116,4 +116,39 @@ describe('DuckyWorkspace', () => {
       history: [],
     }));
   });
+
+  it('lets a file be attached and sent without typing a separate prompt', async () => {
+    render(<DuckyWorkspace active userId="user-1" userName="BRED User" userEmail="user@example.test" />);
+    const file = new File(['receipt text'], 'receipt.txt', { type: 'text/plain', lastModified: 1 });
+    const sendButton = screen.getByRole('button', { name: 'Send' });
+
+    expect(sendButton).toBeDisabled();
+    fireEvent.change(document.querySelector('input[type="file"]')!, {
+      target: { files: [file] },
+    });
+
+    expect(screen.getByText('receipt.txt')).toBeInTheDocument();
+    expect(sendButton).toBeEnabled();
+    fireEvent.click(sendButton);
+
+    await waitFor(() => expect(saveModuleRecord).toHaveBeenCalledWith('DUCKY', 'ask', {
+      question: 'Please review the attached document and summarize its contents.',
+      history: [],
+      attachments: [{ name: 'receipt.txt', data: 'cmVjZWlwdCB0ZXh0' }],
+    }));
+    expect(await screen.findByText('receipt.txt', { selector: '.ducky-message-attachments li' })).toBeInTheDocument();
+  });
+
+  it('rejects unsupported attachment types without enabling send', async () => {
+    render(<DuckyWorkspace active userId="user-1" userName="BRED User" userEmail="user@example.test" />);
+    const file = new File(['not supported'], 'script.exe', { type: 'application/octet-stream' });
+
+    fireEvent.change(document.querySelector('input[type="file"]')!, {
+      target: { files: [file] },
+    });
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Choose a supported document or image file.');
+    expect(screen.getByRole('button', { name: 'Send' })).toBeDisabled();
+    expect(saveModuleRecord).not.toHaveBeenCalled();
+  });
 });

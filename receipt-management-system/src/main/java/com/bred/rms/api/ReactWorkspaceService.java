@@ -4,6 +4,7 @@ import com.bred.rms.ai.GroqCredentials;
 import com.bred.rms.ai.GroqDuckyService;
 import com.bred.rms.config.AppContext;
 import com.bred.rms.config.AppVersion;
+import com.bred.rms.importer.DocumentFileType;
 import com.bred.rms.models.ActivityEntry;
 import com.bred.rms.models.Attachment;
 import com.bred.rms.models.BugReport;
@@ -51,6 +52,9 @@ final class ReactWorkspaceService {
     private static final int MAX_DUCKY_HISTORY_TURNS = 20;
     private static final int MAX_DUCKY_HISTORY_CHARS = 12_000;
     private static final int MAX_DUCKY_PROMPT_CHARS = 4_000;
+    private static final int MAX_DUCKY_ATTACHMENT_COUNT = 10;
+    private static final long MAX_DUCKY_ATTACHMENT_BYTES = 20L * 1024 * 1024;
+    private static final long MAX_DUCKY_TOTAL_ATTACHMENT_BYTES = 50L * 1024 * 1024;
     private static final List<String> MAP_MARKER_STATUSES =
             List.of("Active", "Delayed", "At Risk", "Stopped", "Completed", "Archived");
     private final AppContext context;
@@ -1615,20 +1619,109 @@ final class ReactWorkspaceService {
             throw new IllegalArgumentException("Questions can be up to 4000 characters.");
         }
         List<String> priorTurns = duckyHistory(values.path("history"));
-        try {
-            GroqDuckyService.AgentResponse response = ducky.respond(question, priorTurns, List.of(),
+        try (DuckyAttachments attachments = prepareDuckyAttachments(values.path("attachments"))) {
+            GroqDuckyService.AgentResponse response = ducky.respond(question, priorTurns, attachments.files(),
                     (title, details) -> false, null);
+            String answer = response.answer();
+            if (!response.localResults().isEmpty()) {
+                answer += "\n\n" + String.join("\n\n", response.localResults());
+            }
             return page(Module.DUCKY, "Ducky", "Ask BRED's AI assistant. Private BRED data is not shared without confirmation.",
                     List.of(metric("AI tools", "BRED-authorized"), metric("Private data", "Protected")),
                     List.of(column("answer", "Ducky's response")),
                     List.of(field("question", "Ask a follow-up", "textarea", true)),
-                    List.of(record(UUID.randomUUID().toString(), "answer", response.answer())),
+                    List.of(record(UUID.randomUUID().toString(), "answer", answer)),
                     true, false, false, "Ask Ducky", "Send question", "ask");
         } catch (com.bred.rms.ai.AIProviderException | com.bred.rms.importer.DocumentImportException error) {
             throw new IllegalStateException(error.getMessage(), error);
+        } catch (java.io.IOException error) {
+            throw new IllegalStateException("Ducky's temporary attachment files could not be prepared or cleaned up.",
+                    error);
         } catch (InterruptedException error) {
             Thread.currentThread().interrupt();
             throw new IllegalStateException("Ducky was interrupted before the response completed.", error);
+        }
+    }
+
+    private static DuckyAttachments prepareDuckyAttachments(JsonNode attachmentNodes) throws java.io.IOException {
+        if (attachmentNodes.isMissingNode() || attachmentNodes.isNull()) {
+            return new DuckyAttachments(null, List.of());
+        }
+        if (!attachmentNodes.isArray()) {
+            throw new IllegalArgumentException("Ducky attachments must be a list.");
+        }
+        if (attachmentNodes.size() > MAX_DUCKY_ATTACHMENT_COUNT) {
+            throw new IllegalArgumentException(
+                    "Attach no more than " + MAX_DUCKY_ATTACHMENT_COUNT + " files at a time.");
+        }
+        if (attachmentNodes.isEmpty()) return new DuckyAttachments(null, List.of());
+
+        Path directory = Files.createTempDirectory("bred-ducky-");
+        List<Path> files = new ArrayList<>();
+        long totalBytes = 0;
+        try {
+            for (int index = 0; index < attachmentNodes.size(); index++) {
+                JsonNode attachment = attachmentNodes.get(index);
+                String name = text(attachment, "name").trim();
+                if (name.isBlank() || name.length() > 255) {
+                    throw new IllegalArgumentException("An attached file name is invalid.");
+                }
+                if (DocumentFileType.fromFilename(name).isEmpty()) {
+                    throw new IllegalArgumentException(
+                            "Ducky supports PDF, images, spreadsheets, Word, slides, text, and JSON files.");
+                }
+                String encoded = text(attachment, "data");
+                byte[] bytes;
+                try {
+                    bytes = Base64.getDecoder().decode(encoded);
+                } catch (IllegalArgumentException invalidBase64) {
+                    throw new IllegalArgumentException("An attachment could not be read. Please choose it again.");
+                }
+                try {
+                    if (bytes.length == 0) throw new IllegalArgumentException(name + " is empty.");
+                    if (bytes.length > MAX_DUCKY_ATTACHMENT_BYTES) {
+                        throw new IllegalArgumentException("Each attachment must be 20 MiB or smaller.");
+                    }
+                    totalBytes += bytes.length;
+                    if (totalBytes > MAX_DUCKY_TOTAL_ATTACHMENT_BYTES) {
+                        throw new IllegalArgumentException("Attachments must total 50 MiB or less.");
+                    }
+                    String safeName = name.replaceAll("[^A-Za-z0-9._-]", "_");
+                    Path file = directory.resolve("%02d-%s".formatted(index, safeName));
+                    Files.write(file, bytes);
+                    files.add(file);
+                } finally {
+                    Arrays.fill(bytes, (byte) 0);
+                }
+            }
+            return new DuckyAttachments(directory, List.copyOf(files));
+        } catch (java.io.IOException | RuntimeException failure) {
+            try {
+                deleteDuckyAttachmentDirectory(directory);
+            } catch (java.io.IOException cleanupFailure) {
+                failure.addSuppressed(cleanupFailure);
+            }
+            throw failure;
+        }
+    }
+
+    private static void deleteDuckyAttachmentDirectory(Path directory) throws java.io.IOException {
+        if (directory == null) return;
+        try (var entries = Files.walk(directory)) {
+            for (Path entry : entries.sorted(Comparator.reverseOrder()).toList()) {
+                Files.deleteIfExists(entry);
+            }
+        }
+    }
+
+    private record DuckyAttachments(Path directory, List<Path> files) implements AutoCloseable {
+        private DuckyAttachments {
+            files = List.copyOf(files);
+        }
+
+        @Override
+        public void close() throws java.io.IOException {
+            deleteDuckyAttachmentDirectory(directory);
         }
     }
 

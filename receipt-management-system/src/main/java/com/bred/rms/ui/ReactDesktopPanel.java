@@ -41,6 +41,7 @@ import java.util.logging.Logger;
 /** Hosts the bundled React shell inside the Windows desktop application. */
 public final class ReactDesktopPanel extends JPanel {
     private static final Logger LOGGER = Logger.getLogger(ReactDesktopPanel.class.getName());
+    private static final ObjectMapper JSON = new ObjectMapper();
     private static final String BOOTSTRAP_QUERY = "getBootstrap";
     private static final String THEME_QUERY = "getTheme";
     private static final String BRIDGE_SCRIPT = """
@@ -97,6 +98,8 @@ public final class ReactDesktopPanel extends JPanel {
     private CefMessageRouter messageRouter;
     private boolean failed;
     private boolean failureNotified;
+    private boolean themeListenerRegistered;
+    private final Consumer<Boolean> themeListener = ignored -> publishThemeChange();
 
     public ReactDesktopPanel(LocalApiServer api) {
         this(api, error -> { });
@@ -186,6 +189,10 @@ public final class ReactDesktopPanel extends JPanel {
     public void start() {
         if (starting || browser != null) return;
         starting = true;
+        if (!themeListenerRegistered) {
+            com.bred.rms.ui.theme.ThemeManager.addThemeListener(themeListener);
+            themeListenerRegistered = true;
+        }
         retry.setVisible(false);
         Path installRoot = runtimeRoot();
         CompletableFuture.supplyAsync(() -> {
@@ -250,7 +257,7 @@ public final class ReactDesktopPanel extends JPanel {
                     }
                     if (THEME_QUERY.equals(request)) {
                         try {
-                            callback.success(new ObjectMapper().writeValueAsString(
+                            callback.success(JSON.writeValueAsString(
                                     com.bred.rms.ui.theme.ThemeManager.reactTheme()));
                         } catch (IOException error) {
                             callback.failure(-1, "Could not serialize the BRED theme.");
@@ -317,6 +324,10 @@ public final class ReactDesktopPanel extends JPanel {
 
     private void showFailure(Throwable error) {
         failed = true;
+        if (themeListenerRegistered) {
+            com.bred.rms.ui.theme.ThemeManager.removeThemeListener(themeListener);
+            themeListenerRegistered = false;
+        }
         LOGGER.log(Level.WARNING, "The embedded React interface could not be started.", error);
         status.setText("The React interface could not start. The Swing interface is still available.");
         if (message.getParent() != this) {
@@ -334,6 +345,19 @@ public final class ReactDesktopPanel extends JPanel {
     }
 
     public boolean hasFailed() { return failed; }
+
+    private void publishThemeChange() {
+        CefBrowser currentBrowser = browser;
+        if (currentBrowser == null || failed) return;
+        try {
+            String theme = JSON.writeValueAsString(com.bred.rms.ui.theme.ThemeManager.reactTheme());
+            currentBrowser.executeJavaScript(
+                    "window.dispatchEvent(new CustomEvent('bred-theme-change', { detail: " + theme + " }));",
+                    currentBrowser.getURL(), 0);
+        } catch (IOException error) {
+            LOGGER.log(Level.WARNING, "The BRED theme change could not be sent to the React interface.", error);
+        }
+    }
 
     public void notifySessionExpired() {
         CefBrowser currentBrowser = browser;
