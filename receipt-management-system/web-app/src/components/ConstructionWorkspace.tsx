@@ -19,6 +19,7 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { ConstructionBillingWorkspace } from './ConstructionBillingWorkspace';
+import { DeleteConfirmationDialog } from './DeleteConfirmationDialog';
 import { ModuleMetricChart } from './ModuleMetricChart';
 import { ModalDialog } from './ModalDialog';
 import { RoyaltiesWorkspace } from './RoyaltiesWorkspace';
@@ -83,6 +84,7 @@ export function ConstructionWorkspace({ view = 'construction' }: { view?: Constr
   const [sectionQuery, setSectionQuery] = useState('');
   const [recordQuery, setRecordQuery] = useState('');
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<ModuleRecord | null>(null);
   const [formValues, setFormValues] = useState<Record<string, string | boolean>>({});
 
   useEffect(() => {
@@ -236,8 +238,14 @@ export function ConstructionWorkspace({ view = 'construction' }: { view?: Constr
     }
   }
 
-  async function deleteRecord(row: ModuleRecord) {
-    if (!window.confirm(`Delete this ${page?.title.toLocaleLowerCase()} record?`)) return;
+  function requestDeleteRecord(row: ModuleRecord) {
+    setDeleteTarget(row);
+  }
+
+  async function confirmDeleteRecord() {
+    if (!deleteTarget) return;
+    const row = deleteTarget;
+    setDeleteTarget(null);
     setSaving(true);
     setError(null);
     setNotice(null);
@@ -520,7 +528,7 @@ export function ConstructionWorkspace({ view = 'construction' }: { view?: Constr
                                 className="icon-button construction-row-action is-danger"
                                 type="button"
                                 aria-label={`Delete ${page.title} record`}
-                                onClick={() => void deleteRecord(row)}
+                                onClick={() => requestDeleteRecord(row)}
                                 disabled={saving}
                               >
                                 <Trash2 aria-hidden="true" size={15} />
@@ -586,6 +594,14 @@ export function ConstructionWorkspace({ view = 'construction' }: { view?: Constr
               </section>
             </ModalDialog>
           ) : null}
+          {deleteTarget && (
+            <DeleteConfirmationDialog
+              itemName={`the ${page?.title.toLocaleLowerCase() ?? 'construction'} record`}
+              busy={saving}
+              onCancel={() => setDeleteTarget(null)}
+              onConfirm={() => void confirmDeleteRecord()}
+            />
+          )}
           </>
           )}
         </div>

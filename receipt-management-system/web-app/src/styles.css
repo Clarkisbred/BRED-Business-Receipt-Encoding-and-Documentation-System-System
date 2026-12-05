@@ -1661,6 +1661,58 @@ tbody td:nth-child(3) {
   box-shadow: 0 20px 60px rgb(10 17 28 / 24%);
 }
 
+.app-modal-dialog.delete-confirmation-modal {
+  width: min(460px, calc(100vw - 48px));
+  overflow: hidden;
+}
+
+.delete-confirmation {
+  display: grid;
+  grid-template-columns: 42px minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+  padding: 24px;
+}
+
+.delete-confirmation-icon {
+  display: grid;
+  width: 42px;
+  height: 42px;
+  place-items: center;
+  color: var(--danger);
+  background: color-mix(in srgb, var(--danger) 12%, var(--surface));
+  border-radius: 50%;
+}
+
+.delete-confirmation-copy h3 {
+  margin: 2px 0 6px;
+  color: var(--text);
+  font-size: 18px;
+}
+
+.delete-confirmation-copy p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.delete-confirmation .module-form-actions {
+  grid-column: 1 / -1;
+  gap: 10px;
+  margin-top: 4px;
+}
+
+.button-delete {
+  color: var(--danger);
+  background: color-mix(in srgb, var(--danger) 10%, var(--surface));
+  border-color: color-mix(in srgb, var(--danger) 34%, var(--line));
+}
+
+.button-delete:hover {
+  background: color-mix(in srgb, var(--danger) 17%, var(--surface));
+}
+
 .app-modal-dialog > .panel {
   margin: 0;
   padding: 24px;
@@ -1841,6 +1893,10 @@ tbody td:nth-child(3) {
   .app-modal-dialog {
     width: 100%;
     max-height: 90vh;
+  }
+
+  .app-modal-dialog.delete-confirmation-modal {
+    width: min(460px, calc(100vw - 28px));
   }
 
   .app-modal-dialog.broadcast-announcement-dialog {

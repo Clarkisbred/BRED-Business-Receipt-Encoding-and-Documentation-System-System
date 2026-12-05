@@ -276,6 +276,32 @@ describe('ModuleWorkspace', () => {
     expect(screen.queryByText('North site')).not.toBeInTheDocument();
   });
 
+  it('uses a themed confirmation before deleting a receipt', async () => {
+    loadModulePage.mockResolvedValueOnce(receiptPage);
+    saveModuleRecord.mockResolvedValueOnce(receiptPage);
+    render(<ModuleWorkspace module="RECEIPTS" />);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'View receipt R-100' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Delete receipt' }));
+
+    expect(screen.getByRole('dialog', { name: 'Delete R-100?' })).toBeInTheDocument();
+    expect(screen.getByText('This action cannot be undone.')).toBeInTheDocument();
+    expect(saveModuleRecord).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('dialog', { name: 'Delete R-100?' })).not.toBeInTheDocument();
+    expect(saveModuleRecord).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Delete receipt' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    await waitFor(() => expect(saveModuleRecord).toHaveBeenCalledWith(
+      'RECEIPTS',
+      'delete',
+      {},
+      'receipt-1',
+    ));
+  });
+
   it('shows original contract amount in place of fund source in the project table', async () => {
     render(<ModuleWorkspace module="PROJECTS" />);
 
@@ -585,13 +611,13 @@ describe('ModuleWorkspace', () => {
   it('deletes a receipt from its detail panel without an actions column', async () => {
     loadModulePage.mockResolvedValueOnce(receiptPage);
     saveModuleRecord.mockResolvedValueOnce(receiptPage);
-    vi.spyOn(window, 'confirm').mockReturnValue(true);
     render(<ModuleWorkspace module="RECEIPTS" />);
 
     await screen.findByRole('button', { name: 'View receipt R-100' });
     expect(screen.queryByRole('columnheader', { name: 'Actions' })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'View receipt R-100' }));
     fireEvent.click(screen.getByRole('button', { name: 'Delete receipt' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
 
     await waitFor(() => expect(saveModuleRecord).toHaveBeenCalledWith(
       'RECEIPTS',

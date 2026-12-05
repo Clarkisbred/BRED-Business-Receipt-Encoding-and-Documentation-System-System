@@ -3,13 +3,14 @@ import { createPortal } from 'react-dom';
 
 interface ModalDialogProps {
   labelledBy: string;
+  describedBy?: string;
   children: ReactNode;
   className?: string;
   backdropClassName?: string;
   onClose: () => void;
 }
 
-export function ModalDialog({ labelledBy, children, className, backdropClassName, onClose }: ModalDialogProps) {
+export function ModalDialog({ labelledBy, describedBy, children, className, backdropClassName, onClose }: ModalDialogProps) {
   const dialogRef = useRef<HTMLDivElement>(null);
   const onCloseRef = useRef(onClose);
 
@@ -73,6 +74,7 @@ export function ModalDialog({ labelledBy, children, className, backdropClassName
         role="dialog"
         aria-modal="true"
         aria-labelledby={labelledBy}
+        aria-describedby={describedBy}
         tabIndex={-1}
       >
         {children}

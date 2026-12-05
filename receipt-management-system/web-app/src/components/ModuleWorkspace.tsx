@@ -16,6 +16,7 @@ import {
   X,
 } from 'lucide-react';
 import { CreatorContactsCard } from './CreatorContactsCard';
+import { DeleteConfirmationDialog } from './DeleteConfirmationDialog';
 import { ModuleMetricChart } from './ModuleMetricChart';
 import { MapLocationPicker } from './MapLocationPicker';
 import { ModalDialog } from './ModalDialog';
@@ -128,6 +129,7 @@ export function ModuleWorkspace({ module }: { module: ModuleKey }) {
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState('');
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<{ id: string; itemName: string } | null>(null);
   const [formValues, setFormValues] = useState<Record<string, string | number | boolean>>({});
   const [refreshKey, setRefreshKey] = useState(0);
   const [mapQuery, setMapQuery] = useState('');
@@ -409,8 +411,14 @@ export function ModuleWorkspace({ module }: { module: ModuleKey }) {
     }
   }
 
-  async function deleteRecord(id: string) {
-    if (!window.confirm('Delete this record? This cannot be undone.')) return;
+  function requestDeleteRecord(id: string, itemName = 'this record') {
+    setDeleteTarget({ id, itemName });
+  }
+
+  async function confirmDeleteRecord() {
+    if (!deleteTarget) return;
+    const { id } = deleteTarget;
+    setDeleteTarget(null);
     setSaving(true);
     setError(null);
     try {
@@ -1363,7 +1371,10 @@ export function ModuleWorkspace({ module }: { module: ModuleKey }) {
                               Send reset
                             </button>
                           )}
-                          {data.canDelete && <button className="text-button text-button-danger" type="button" onClick={() => void deleteRecord(row.id)} disabled={saving}>Delete</button>}
+                          {data.canDelete && <button className="text-button text-button-danger" type="button" onClick={() => requestDeleteRecord(
+                            row.id,
+                            displayValue(row.values.name ?? row.values.receiptNo ?? row.values.fullName ?? row.values.reference) || 'this record',
+                          )} disabled={saving}>Delete</button>}
                         </td>
                       )}
                     </tr>
@@ -1442,7 +1453,10 @@ export function ModuleWorkspace({ module }: { module: ModuleKey }) {
                   <button
                     className="button button-secondary text-button-danger module-detail-delete"
                     type="button"
-                    onClick={() => void deleteRecord(selectedReceipt.id)}
+                    onClick={() => requestDeleteRecord(
+                      selectedReceipt.id,
+                      displayValue(selectedReceipt.values.receiptNo) || 'this receipt',
+                    )}
                     disabled={saving}
                   >
                     Delete receipt
@@ -1453,6 +1467,14 @@ export function ModuleWorkspace({ module }: { module: ModuleKey }) {
           </aside>
         )}
       </div>}
+      {deleteTarget && (
+        <DeleteConfirmationDialog
+          itemName={deleteTarget.itemName}
+          busy={saving}
+          onCancel={() => setDeleteTarget(null)}
+          onConfirm={() => void confirmDeleteRecord()}
+        />
+      )}
     </section>
   );
 }

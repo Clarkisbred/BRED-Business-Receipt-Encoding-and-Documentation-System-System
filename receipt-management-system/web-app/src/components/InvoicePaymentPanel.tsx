@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import { CheckCircle2, Pencil, Plus, Trash2, X } from 'lucide-react';
 import { saveModuleRecord, type ModulePageData, type ModuleRecord } from '../api/modules';
 import { ModuleSelect } from './ModuleSelect';
+import { DeleteConfirmationDialog } from './DeleteConfirmationDialog';
 import { toast } from 'sonner';
 import { ModalDialog } from './ModalDialog';
 
@@ -84,6 +85,7 @@ export function InvoicePaymentPanel({ invoice, canRecord, canManage, onChanged }
   const [reference, setReference] = useState('');
   const [editing, setEditing] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<PaymentRow | null>(null);
   const [confirmComplete, setConfirmComplete] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const requestKey = useRef<string | null>(null);
@@ -173,8 +175,14 @@ export function InvoicePaymentPanel({ invoice, canRecord, canManage, onChanged }
     }
   }
 
-  async function deletePayment(payment: PaymentRow) {
-    if (!window.confirm(`Delete the ${currency(payment.amount)} payment from ${payment.paymentDate}?`)) return;
+  function requestDeletePayment(payment: PaymentRow) {
+    setDeleteTarget(payment);
+  }
+
+  async function confirmDeletePayment() {
+    if (!deleteTarget) return;
+    const payment = deleteTarget;
+    setDeleteTarget(null);
     setBusy(true);
     setError(null);
     try {
@@ -274,7 +282,7 @@ export function InvoicePaymentPanel({ invoice, canRecord, canManage, onChanged }
                   <td>{payment.reference || '—'}</td>
                   {canManage && <td className="module-row-actions">
                     <button className="text-button" type="button" aria-label={`Edit payment ${payment.paymentDate}`} onClick={() => beginEdit(payment)} disabled={busy}><Pencil aria-hidden="true" size={14} /> Edit</button>
-                    <button className="text-button text-button-danger" type="button" aria-label={`Delete payment ${payment.paymentDate}`} onClick={() => void deletePayment(payment)} disabled={busy}><Trash2 aria-hidden="true" size={14} /> Delete</button>
+                    <button className="text-button text-button-danger" type="button" aria-label={`Delete payment ${payment.paymentDate}`} onClick={() => requestDeletePayment(payment)} disabled={busy}><Trash2 aria-hidden="true" size={14} /> Delete</button>
                   </td>}
                 </tr>
               ))}</tbody>
@@ -305,6 +313,14 @@ export function InvoicePaymentPanel({ invoice, canRecord, canManage, onChanged }
             </div>
           </section>
         </ModalDialog>
+      )}
+      {deleteTarget && (
+        <DeleteConfirmationDialog
+          itemName={`the ${currency(deleteTarget.amount)} payment from ${deleteTarget.paymentDate}`}
+          busy={busy}
+          onCancel={() => setDeleteTarget(null)}
+          onConfirm={() => void confirmDeletePayment()}
+        />
       )}
     </section>
   );

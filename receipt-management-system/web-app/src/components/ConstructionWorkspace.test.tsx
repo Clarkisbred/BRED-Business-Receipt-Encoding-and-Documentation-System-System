@@ -116,6 +116,26 @@ describe('ConstructionWorkspace', () => {
     expect(await screen.findByText('₱125,000.00')).toBeInTheDocument();
   });
 
+  it('confirms construction record deletion in the app dialog', async () => {
+    loadConstructionPage.mockResolvedValueOnce({
+      ...contractsPage,
+      rows: [{ id: 'contract-1', values: { contract_name: 'North site contract' } }],
+    });
+    render(<ConstructionWorkspace />);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete Contracts record' }));
+    expect(screen.getByRole('dialog', { name: 'Delete the contracts record?' })).toBeInTheDocument();
+    expect(saveModuleRecord).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+
+    await waitFor(() => expect(saveModuleRecord).toHaveBeenCalledWith(
+      'CONSTRUCTION',
+      'delete',
+      { table: 'project_contracts' },
+      'contract-1',
+    ));
+  });
+
   it('creates a construction record using the selected table and entered fields', async () => {
     render(<ConstructionWorkspace />);
     await screen.findByText('No contracts records yet');

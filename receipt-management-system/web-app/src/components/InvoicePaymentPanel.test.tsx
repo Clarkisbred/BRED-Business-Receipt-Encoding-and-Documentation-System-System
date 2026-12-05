@@ -148,4 +148,35 @@ describe('InvoicePaymentPanel', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Enter an Other payment method');
     expect(saveModuleRecord).not.toHaveBeenCalled();
   });
+
+  it('confirms payment deletion before calling the API', async () => {
+    vi.mocked(saveModuleRecord).mockResolvedValue(refreshed);
+    const invoiceWithPayment = {
+      ...invoice,
+      values: {
+        ...invoice.values,
+        payments: [{
+          id: 'payment-1',
+          amount: '20.00',
+          paymentDate: '2026-12-01',
+          paymentMethod: 'Cash',
+          otherMethod: '',
+          reference: '',
+        }],
+      },
+    };
+    render(<InvoicePaymentPanel invoice={invoiceWithPayment} canRecord canManage onChanged={vi.fn()} />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Delete payment 2026-12-01' }));
+    expect(screen.getByRole('dialog', { name: 'Delete the ₱20.00 payment from 2026-12-01?' })).toBeInTheDocument();
+    expect(saveModuleRecord).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+
+    await waitFor(() => expect(saveModuleRecord).toHaveBeenCalledWith(
+      'RECEIPTS',
+      'invoice-payment-delete',
+      { paymentId: 'payment-1' },
+      'invoice-1',
+    ));
+  });
 });
