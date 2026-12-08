@@ -111,7 +111,7 @@ no longer available and its cached MSI could not be located. A repeatable Java 2
 below; it preserves the required update identity supplied for future MSI builds:
 `7B6F2C1E-4A8D-4F3B-9C1A-5E2D8F0A1B34`; the handoff rejects packages whose MSI metadata does not match it or include
 the installed version in the MSI Upgrade table. The installed package version (1.0.5) also differs from this source
-tree's Maven version (`0.1.0-SNAPSHOT`). Upgrade compatibility is not verified until an actual MSI is inspected and
+tree's Maven version (`3.4.0`). Upgrade compatibility is not verified until an actual MSI is inspected and
 tested against the existing installation in an isolated environment.
 
 ### Build a Windows MSI
@@ -119,26 +119,32 @@ tested against the existing installation in an isolated environment.
 Run this from the `receipt-management-system` project directory on Windows with a Java 21 JDK, Maven, and WiX
 Toolset 3 (`candle.exe` and `light.exe`) available. The script runs `mvn -DskipTests package`, validates the shaded
 JAR's entry point and bundled libraries, builds a jpackage app image, and checks that its launcher and Java runtime
-are present before creating an MSI.
+are present before creating an MSI. The requested MSI version must exactly match the Maven version in `pom.xml`;
+the current source version is `3.4.0`.
 
 Validate the build inputs and arguments without generating an MSI:
 
 ```powershell
-.\scripts\build-windows-msi.ps1 -Version 1.0.6 -ValidateOnly
+.\scripts\build-windows-msi.ps1 -Version 3.4.0 -ValidateOnly
 ```
 
 The eventual command to build a versioned MSI is:
 
 ```powershell
-.\scripts\build-windows-msi.ps1 -Version 1.0.6
+.\scripts\build-windows-msi.ps1 -Version 3.4.0
 ```
 
 The version must have three numeric components, each from 0 through 65535. The output is
-`target\installers\BRED-Setup-1.0.6.msi`. Existing output is not overwritten unless `-Force` is explicitly supplied.
+`target\installers\BRED-Setup-3.4.0.msi`. Existing output is not overwritten unless `-Force` is explicitly supplied.
 The MSI remains per-machine (the script does not use `--win-per-user-install`) and includes the required UpgradeCode.
 It offers a directory chooser; to target the existing installation, the user must select `D:\BRED`. The build script
 does not install the package, and the directory selection or shared UpgradeCode alone does not establish upgrade
 compatibility.
+
+The current checkout is not yet MSI-build-ready: the version-matched `BRED-Terms-3.4.0.md` and
+`BRED-Terms-3.4.0.rtf` files are absent, and WiX Toolset 3 is not installed. Supply approved installer terms and install
+the required WiX tools before running the preflight or creating an MSI. Do not publish until the existing-install
+upgrade test below passes in an isolated Windows environment.
 
 To inspect a candidate MSI, open it in Orca (from the Windows SDK) and check:
 
@@ -228,6 +234,19 @@ Supabase's default link.
    branding, sender, and reset-page link as Creator-initiated password resets. The function applies per-email and
    per-source rate limits; migration 048 must be applied before this action can send email. The function's gateway JWT
    check is disabled to allow signed-out requests, but its Creator-only `user_id` operation still verifies the caller
+   from a bearer token on the server.
+
+   Public registration and password-recovery IP throttling requires a trusted reverse-proxy configuration. Configure
+   the comma-separated IP addresses Supabase can trust to add or sanitize `x-forwarded-for`, then redeploy both
+   functions:
+   ```powershell
+   npx supabase secrets set --project-ref YOUR-PROJECT-REF TRUSTED_PROXY_IPS=PROXY_IP_1,PROXY_IP_2
+   npx supabase functions deploy register-account
+   npx supabase functions deploy admin-send-password-reset
+   ```
+   If no trusted proxy addresses are configured, these functions retain per-email limits but intentionally do not trust
+   user-supplied forwarding headers for IP limits. Never add a public Supabase Edge host or an attacker-controlled
+   address to this allowlist.
    inside the function.
    `EMAIL_FROM` must use a sender/domain verified with Resend. Reset emails can be delivered to Gmail, Yahoo, and other
    recipient providers. The email uses the BreDuck mascot from this repository by default; set the optional

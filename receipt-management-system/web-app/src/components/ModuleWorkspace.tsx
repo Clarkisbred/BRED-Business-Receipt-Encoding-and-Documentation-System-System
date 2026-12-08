@@ -21,6 +21,7 @@ import { ModuleMetricChart } from './ModuleMetricChart';
 import { MapLocationPicker } from './MapLocationPicker';
 import { ModalDialog } from './ModalDialog';
 import { ReceiptEntryForm } from './ReceiptEntryForm';
+import { ReceiptSyncCenter } from './ReceiptSyncCenter';
 import { InvoicePaymentPanel } from './InvoicePaymentPanel';
 import { ModuleSelect } from './ModuleSelect';
 import { booleanValue, displayValue, inputValue } from '../utils/moduleValues';
@@ -1129,6 +1130,8 @@ export function ModuleWorkspace({ module }: { module: ModuleKey }) {
           </div>
         </section>
       )}
+
+      {module === 'RECEIPTS' && <ReceiptSyncCenter />}
 
       {module === 'RECEIPTS' && Object.keys(formValues).length > 0 && (
         <ModalDialog

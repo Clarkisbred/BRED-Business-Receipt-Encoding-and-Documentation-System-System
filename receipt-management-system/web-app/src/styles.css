@@ -1174,6 +1174,63 @@ tbody td:nth-child(3) {
   margin-top: 6px;
 }
 
+.receipt-sync-panel {
+  margin-bottom: 16px;
+}
+
+.receipt-sync-panel .panel-heading {
+  align-items: flex-start;
+}
+
+.receipt-sync-panel .panel-heading p,
+.receipt-sync-list small,
+.receipt-sync-loading {
+  color: var(--muted);
+}
+
+.receipt-sync-list {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.receipt-sync-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 11px 12px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+}
+
+.receipt-sync-list li > div {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.receipt-sync-list li span {
+  overflow-wrap: anywhere;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.receipt-sync-list small {
+  font-size: 11px;
+}
+
+.receipt-sync-error {
+  margin-bottom: 10px;
+}
+
+.receipt-sync-loading {
+  margin: 0 0 12px;
+  font-size: 13px;
+}
+
 .module-form-panel .panel-heading {
   margin-bottom: 15px;
 }
@@ -6709,6 +6766,12 @@ tbody td:nth-child(3) {
   .invoice-payment-fields,
   .invoice-payment-options {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .receipt-sync-panel .panel-heading,
+  .receipt-sync-list li {
+    align-items: stretch;
+    flex-direction: column;
   }
 
   .invoice-payment-heading {

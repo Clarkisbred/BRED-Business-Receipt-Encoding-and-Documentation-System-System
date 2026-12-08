@@ -17,6 +17,7 @@ $PSQL -d rms -f "$HERE/test/stubs.sql" || exit 2
 for f in "$HERE"/migrations/*.sql; do echo "applying $(basename "$f")"; $PSQL -d rms -f "$f" || { echo "MIGRATION FAILED: $f"; exit 1; }; done
 $PSQL -d rms -f "$HERE/test/assertions.sql" 2>&1 | grep -E "^(NOTICE:  ok|psql:|ERROR|FAIL|.*PASSED)|ok - " ; STATUS=${PIPESTATUS[0]}
 if [ "$STATUS" -ne 0 ]; then exit "$STATUS"; fi
+$PSQL -d rms -f "$HERE/test/offline_sync_assertions.sql" || exit 1
 
 echo "creating throwaway database backup"
 "$PGBIN/pg_dump" -h "$D" -p "$PORT" -U postgres --format=custom --no-owner --no-acl \

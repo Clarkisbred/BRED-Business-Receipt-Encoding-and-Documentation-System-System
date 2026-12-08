@@ -383,7 +383,7 @@ public final class ConstructionCalculations {
     }
 
     public static String nextOfflineStatus(String current, boolean success) {
-        if ("Synced".equals(current) || "Cancelled".equals(current)) return current;
+        if ("Synced".equals(current) || "Conflict".equals(current) || "Cancelled".equals(current)) return current;
         return success ? "Synced" : "Failed";
     }
 

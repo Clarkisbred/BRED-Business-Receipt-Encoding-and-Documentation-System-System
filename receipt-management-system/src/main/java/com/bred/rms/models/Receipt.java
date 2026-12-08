@@ -11,7 +11,7 @@ public record Receipt(UUID id, String receiptNo, LocalDate date, ReceiptType typ
                       List<ReceiptItem> items, BigDecimal discount, BigDecimal vat, BigDecimal additionalCharges,
                       List<Attachment> attachments, UUID encodedBy, Instant createdAt, Instant modifiedAt,
                       UUID companyId, String notes, String paymentMethod, BigDecimal ewtRate, String classification,
-                      String supplierTaxClassification, List<InvoicePayment> payments) {
+                      String supplierTaxClassification, List<InvoicePayment> payments, long syncVersion) {
     public Receipt {
         items = items == null ? List.of() : List.copyOf(items);
         attachments = attachments == null ? List.of() : List.copyOf(attachments);
@@ -30,6 +30,17 @@ public record Receipt(UUID id, String receiptNo, LocalDate date, ReceiptType typ
                 .contains(supplierTaxClassification)) {
             throw new IllegalArgumentException("Choose a valid supplier tax classification.");
         }
+        if (syncVersion < 1) throw new IllegalArgumentException("Receipt sync version must be positive.");
+    }
+
+    public Receipt(UUID id, String receiptNo, LocalDate date, ReceiptType type, UUID supplierId, UUID projectId,
+                   List<ReceiptItem> items, BigDecimal discount, BigDecimal vat, BigDecimal additionalCharges,
+                   List<Attachment> attachments, UUID encodedBy, Instant createdAt, Instant modifiedAt,
+                   UUID companyId, String notes, String paymentMethod, BigDecimal ewtRate, String classification,
+                   String supplierTaxClassification, List<InvoicePayment> payments) {
+        this(id, receiptNo, date, type, supplierId, projectId, items, discount, vat, additionalCharges,
+                attachments, encodedBy, createdAt, modifiedAt, companyId, notes, paymentMethod, ewtRate,
+                classification, supplierTaxClassification, payments, 1);
     }
 
     public Receipt(UUID id, String receiptNo, LocalDate date, ReceiptType type, UUID supplierId, UUID projectId,
@@ -104,24 +115,24 @@ public record Receipt(UUID id, String receiptNo, LocalDate date, ReceiptType typ
     public Receipt withAttachments(List<Attachment> newAttachments) {
         return new Receipt(id, receiptNo, date, type, supplierId, projectId, items, discount, vat, additionalCharges,
                 newAttachments, encodedBy, createdAt, modifiedAt, companyId, notes, paymentMethod, ewtRate,
-                classification, supplierTaxClassification, payments);
+                classification, supplierTaxClassification, payments, syncVersion);
     }
 
     public Receipt withPayments(List<InvoicePayment> newPayments) {
         return new Receipt(id, receiptNo, date, type, supplierId, projectId, items, discount, vat, additionalCharges,
                 attachments, encodedBy, createdAt, modifiedAt, companyId, notes, paymentMethod, ewtRate,
-                classification, supplierTaxClassification, newPayments);
+                classification, supplierTaxClassification, newPayments, syncVersion);
     }
 
     public Receipt withClassification(String newClassification) {
         return new Receipt(id, receiptNo, date, type, supplierId, projectId, items, discount, vat,
                 additionalCharges, attachments, encodedBy, createdAt, modifiedAt, companyId, notes,
-                paymentMethod, ewtRate, newClassification, supplierTaxClassification, payments);
+                paymentMethod, ewtRate, newClassification, supplierTaxClassification, payments, syncVersion);
     }
 
     public Receipt withSupplierTaxClassification(String newClassification) {
         return new Receipt(id, receiptNo, date, type, supplierId, projectId, items, discount, vat,
                 additionalCharges, attachments, encodedBy, createdAt, modifiedAt, companyId, notes,
-                paymentMethod, ewtRate, classification, newClassification, payments);
+                paymentMethod, ewtRate, classification, newClassification, payments, syncVersion);
     }
 }

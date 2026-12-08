@@ -1,4 +1,5 @@
 import { createClient, type SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { trustedClientIp } from "../_shared/trusted_client_ip.ts";
 
 type ResetProfile = {
   email: string;
@@ -283,8 +284,10 @@ Deno.serve(async (request) => {
       }
 
       const resetConfig = resetEmailConfig();
-      const clientIp = request.headers.get("cf-connecting-ip")
-        ?? request.headers.get("x-forwarded-for")?.split(",")[0]?.trim();
+      const clientIp = trustedClientIp(
+        request.headers,
+        Deno.env.get("TRUSTED_PROXY_IPS"),
+      );
       if (clientIp && !await consumeResetRateLimit(service, `ip:${clientIp}`, 10, 3600, serviceKey)) {
         throw new HttpError(429, "Too many reset requests. Please wait a moment and try again.");
       }

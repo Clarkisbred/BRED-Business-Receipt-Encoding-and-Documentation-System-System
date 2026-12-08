@@ -190,6 +190,34 @@ class LocalApiServerTest {
     }
 
     @Test
+    void protectsReceiptSyncEndpointAndReportsWhenTheHostDoesNotSupportIt() throws Exception {
+        FakeBackend backend = new FakeBackend();
+        try (LocalApiServer api = LocalApiServer.startForTesting(backend)) {
+            LocalApiServer.RendererBootstrap bootstrap = api.rendererBootstrap();
+            URI origin = URI.create(bootstrap.origin());
+
+            HttpResponse<String> signedOut = send(apiRequest(origin, bootstrap.token(), "/api/v1/receipt-sync")
+                    .GET().build());
+            assertEquals(401, signedOut.statusCode());
+
+            backend.current = backend.user;
+            HttpResponse<String> statuses = send(apiRequest(origin, bootstrap.token(), "/api/v1/receipt-sync")
+                    .GET().build());
+            assertEquals(200, statuses.statusCode());
+            assertTrue(JSON.readTree(statuses.body()).isArray());
+
+            HttpResponse<String> unsupported = send(apiRequest(origin, bootstrap.token(), "/api/v1/receipt-sync")
+                    .header("Content-Type", "application/json")
+                    .POST(HttpRequest.BodyPublishers.ofString(
+                            "{\"action\":\"enqueue\",\"values\":{}}"))
+                    .build());
+            assertEquals(503, unsupported.statusCode());
+            assertEquals("offline_sync_unavailable",
+                    JSON.readTree(unsupported.body()).path("code").asText());
+        }
+    }
+
+    @Test
     void validatesWorkspaceActionsAndUsesServerSideModuleService() throws Exception {
         FakeBackend backend = new FakeBackend();
         backend.current = backend.user;

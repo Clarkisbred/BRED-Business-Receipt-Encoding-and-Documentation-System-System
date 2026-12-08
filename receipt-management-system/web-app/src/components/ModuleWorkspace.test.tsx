@@ -2,15 +2,25 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ModuleWorkspace } from './ModuleWorkspace';
 import type { ModulePageData } from '../api/modules';
+import { DesktopApiError } from '../api/desktop';
 
-const { loadModulePage, saveModuleRecord, searchMapLocations, loadMapTile } = vi.hoisted(() => ({
+const {
+  loadModulePage, saveModuleRecord, searchMapLocations, loadMapTile,
+  loadReceiptSyncStatuses, enqueueOfflineReceipt, retryOfflineReceipt,
+} = vi.hoisted(() => ({
   loadModulePage: vi.fn(),
   saveModuleRecord: vi.fn(),
   searchMapLocations: vi.fn(),
   loadMapTile: vi.fn(),
+  loadReceiptSyncStatuses: vi.fn(),
+  enqueueOfflineReceipt: vi.fn(),
+  retryOfflineReceipt: vi.fn(),
 }));
 
 vi.mock('../api/modules', () => ({ loadModulePage, saveModuleRecord, searchMapLocations, loadMapTile }));
+vi.mock('../api/receiptSync', () => ({
+  loadReceiptSyncStatuses, enqueueOfflineReceipt, retryOfflineReceipt,
+}));
 
 const projectPage: ModulePageData = {
   key: 'PROJECTS',
@@ -258,6 +268,9 @@ describe('ModuleWorkspace', () => {
     loadModulePage.mockReset().mockResolvedValue(projectPage);
     searchMapLocations.mockReset().mockResolvedValue([]);
     loadMapTile.mockReset().mockResolvedValue('data:image/png;base64,AA==');
+    loadReceiptSyncStatuses.mockReset().mockResolvedValue([]);
+    enqueueOfflineReceipt.mockReset().mockResolvedValue({ status: 'Queued' });
+    retryOfflineReceipt.mockReset().mockResolvedValue(undefined);
     saveModuleRecord.mockReset().mockResolvedValue({
       ...projectPage,
       rows: [...projectPage.rows, { id: 'project-2', values: { name: 'South site', code: 'S-02' } }],
@@ -666,6 +679,7 @@ describe('ModuleWorkspace', () => {
       ...receiptCreationPage,
       rows: [...receiptPage.rows, { id: 'receipt-3', values: { classification: 'FUEL' } }],
     });
+
     render(<ModuleWorkspace module="RECEIPTS" />);
 
     await screen.findByText('Receipts');
@@ -714,6 +728,104 @@ describe('ModuleWorkspace', () => {
     expect(screen.getByRole('option', { name: 'FUEL' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('option', { name: 'FUEL' }));
     expect(screen.getByRole('combobox', { name: 'Category' })).toHaveValue('FUEL');
+  });
+
+  it('offers an explicit offline queue only after an unconfirmed cloud network failure', async () => {
+    loadModulePage.mockResolvedValueOnce(receiptCreationPage);
+    saveModuleRecord.mockRejectedValueOnce(new DesktopApiError(
+      'The Cloud Database could not be reached.',
+      503,
+      'network_unavailable',
+    ));
+    render(<ModuleWorkspace module="RECEIPTS" />);
+
+    await screen.findByText('Receipts');
+    fireEvent.click(screen.getByRole('button', { name: /New receipt/ }));
+    fireEvent.change(screen.getByLabelText(/Receipt number/), { target: { value: 'OR-OFFLINE-1' } });
+    fireEvent.focus(screen.getByRole('combobox', { name: 'Supplier' }));
+    fireEvent.click(within(screen.getByRole('listbox')).getByRole('option', { name: 'North Supply' }));
+    fireEvent.change(screen.getByRole('combobox', { name: 'Category' }), { target: { value: 'materials' } });
+    fireEvent.change(screen.getByLabelText('Item 1 description'), { target: { value: 'Cement' } });
+    fireEvent.change(screen.getByLabelText('Item 1 unit price'), { target: { value: '100' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save receipt' }));
+
+    const offlineButton = await screen.findByRole('button', { name: 'Save receipt offline' });
+    fireEvent.click(offlineButton);
+    await waitFor(() => expect(enqueueOfflineReceipt).toHaveBeenCalledWith(
+      undefined,
+      expect.objectContaining({
+        receiptNo: 'OR-OFFLINE-1',
+        retainedAttachments: [],
+        expectedVersion: 0,
+      }),
+    ));
+    expect(saveModuleRecord).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps invoice payments out of the offline receipt queue', async () => {
+    loadModulePage.mockResolvedValueOnce(receiptCreationPage);
+    saveModuleRecord.mockRejectedValueOnce(new DesktopApiError(
+      'The Cloud Database could not be reached.',
+      503,
+      'network_unavailable',
+    ));
+    render(<ModuleWorkspace module="RECEIPTS" />);
+
+    await screen.findByText('Receipts');
+    fireEvent.click(screen.getByRole('button', { name: /New receipt/ }));
+    fireEvent.change(screen.getByLabelText(/Receipt number/), { target: { value: 'INV-OFFLINE-1' } });
+    fireEvent.focus(screen.getByRole('combobox', { name: 'Document type' }));
+    fireEvent.click(within(screen.getByRole('listbox')).getByRole('option', { name: 'Sales Invoice' }));
+    fireEvent.focus(screen.getByRole('combobox', { name: 'Supplier' }));
+    fireEvent.click(within(screen.getByRole('listbox')).getByRole('option', { name: 'North Supply' }));
+    fireEvent.change(screen.getByRole('combobox', { name: 'Category' }), { target: { value: 'materials' } });
+    fireEvent.change(screen.getByLabelText('Item 1 description'), { target: { value: 'Cement' } });
+    fireEvent.change(screen.getByLabelText('Item 1 unit price'), { target: { value: '100' } });
+    fireEvent.change(screen.getByLabelText('Initial amount paid'), { target: { value: '25' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save receipt' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Cloud Database');
+    expect(screen.queryByRole('button', { name: 'Save receipt offline' })).not.toBeInTheDocument();
+    expect(enqueueOfflineReceipt).not.toHaveBeenCalled();
+  });
+
+  it('shows conflicts and offers retry for retryable sync failures', async () => {
+    loadModulePage.mockResolvedValueOnce(receiptPage);
+    loadReceiptSyncStatuses.mockResolvedValueOnce([
+      {
+        idempotencyKey: 'conflict-key',
+        operation: 'update',
+        status: 'Conflict',
+        syncAttempts: 1,
+        retryable: false,
+        updatedAt: '2026-12-08T12:00:00Z',
+        lastError: 'The receipt changed on the server.',
+        receiptId: 'receipt-1',
+        serverRecordId: 'receipt-1',
+        serverVersion: 3,
+      },
+      {
+        idempotencyKey: 'retry-key',
+        operation: 'create',
+        status: 'Failed',
+        syncAttempts: 2,
+        retryable: true,
+        updatedAt: '2026-12-08T12:00:00Z',
+        lastError: 'The Cloud Database is temporarily unavailable.',
+        receiptId: 'receipt-2',
+        serverRecordId: null,
+        serverVersion: null,
+      },
+    ]);
+    retryOfflineReceipt.mockResolvedValueOnce(undefined);
+    render(<ModuleWorkspace module="RECEIPTS" />);
+
+    expect(await screen.findByText(/Conflict detected/)).toBeInTheDocument();
+    expect(screen.getByText('Attempts: 2')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+
+    await waitFor(() => expect(retryOfflineReceipt).toHaveBeenCalledWith('retry-key'));
+    expect(screen.queryByRole('button', { name: 'Retry' })).not.toBeInTheDocument();
   });
 
   it('shows calculated Payment Information when a new document is changed to Sales Invoice', async () => {

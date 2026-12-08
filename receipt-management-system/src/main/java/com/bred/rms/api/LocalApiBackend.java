@@ -6,6 +6,7 @@ import com.bred.rms.models.Role;
 import com.bred.rms.services.AuthException;
 import com.bred.rms.security.Module;
 import com.fasterxml.jackson.databind.JsonNode;
+import com.bred.rms.sync.OfflineReceiptSyncService;
 
 import java.util.List;
 
@@ -41,4 +42,14 @@ interface LocalApiBackend {
     default LocalApiServer.ThemeData theme() {
         return LocalApiServer.ThemeData.from(com.bred.rms.ui.theme.ThemeManager.reactTheme());
     }
+    default List<OfflineReceiptSyncService.Status> receiptSyncStatuses() {
+        return List.of();
+    }
+    default OfflineReceiptSyncService.Status enqueueReceiptSync(String id, JsonNode values) {
+        throw new UnsupportedOperationException("Offline receipt synchronization is unavailable.");
+    }
+    default void retryReceiptSync(String idempotencyKey) {
+        throw new UnsupportedOperationException("Offline receipt synchronization is unavailable.");
+    }
+    default void close() { }
 }

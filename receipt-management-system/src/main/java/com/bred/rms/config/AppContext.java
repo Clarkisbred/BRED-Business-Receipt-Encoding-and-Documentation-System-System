@@ -42,6 +42,13 @@ import com.bred.rms.supabase.RestClient;
 import com.bred.rms.supabase.SessionManager;
 import com.bred.rms.supabase.RefreshTokenStore;
 import com.bred.rms.supabase.SupabaseHttp;
+import com.bred.rms.sync.EncryptedOfflineQueueStore;
+import com.bred.rms.sync.OfflineReceiptSyncService;
+import com.bred.rms.sync.OfflineSyncKeyStore;
+import com.bred.rms.sync.WindowsOfflineSyncKeyStore;
+
+import java.io.IOException;
+import java.nio.file.Path;
 
 /** Wires the application together once. Panels get what they need from here. */
 public final class AppContext {
@@ -70,6 +77,8 @@ public final class AppContext {
     public final String loginHint;
     /** Supabase REST and Edge Function client for authenticated shared services; null in local/test mode. */
     public final RestClient supabaseRest;
+    /** Encrypted local receipt outbox; unavailable outside supported Windows desktop builds. */
+    public final OfflineReceiptSyncService receiptSync;
     public final ConstructionDataService constructionData;
 
     private AppContext(AuthApi auth, CurrentUser currentUser, ReceiptService receipts, SupplierService suppliers,
@@ -89,10 +98,23 @@ public final class AppContext {
                        SupabaseLocalDataImporter localDataImporter, BugReportRepository bugReportRepository,
                        MessageRepository messages, CompanyRepository companyRepository,
                        AppReleaseRepository appReleaseRepository, RestClient supabaseRest) {
+        this(auth, currentUser, receipts, suppliers, projects, attachments, userRepository, activityLog,
+                storageLabel, loginHint, localDataImporter, bugReportRepository, messages,
+                companyRepository, appReleaseRepository, supabaseRest, null);
+    }
+
+    private AppContext(AuthApi auth, CurrentUser currentUser, ReceiptService receipts, SupplierService suppliers,
+                       ProjectService projects, AttachmentStore attachments, UserRepository userRepository,
+                       ActivityLogRepository activityLog, String storageLabel, String loginHint,
+                       SupabaseLocalDataImporter localDataImporter, BugReportRepository bugReportRepository,
+                       MessageRepository messages, CompanyRepository companyRepository,
+                       AppReleaseRepository appReleaseRepository, RestClient supabaseRest,
+                       OfflineReceiptSyncService receiptSync) {
         this.auth = auth;
         this.storageLabel = storageLabel;
         this.loginHint = loginHint;
         this.supabaseRest = supabaseRest;
+        this.receiptSync = receiptSync;
         this.constructionData = new ConstructionDataService(supabaseRest);
         this.localDataImporter = localDataImporter;
         this.currentUser = currentUser;
@@ -126,11 +148,37 @@ public final class AppContext {
         var localDataImporter = new SupabaseLocalDataImporter(rest, receiptRepo, attachments);
         AuthService auth = new AuthService(authClient, sessions, userRepo);
         CurrentUser who = auth::current;
+        OfflineReceiptSyncService receiptSync = createReceiptSync(rest, attachments, who);
         return new AppContext(auth, who, new ReceiptService(receiptRepo, supplierRepo, projectRepo, attachments, who),
                 new SupplierService(supplierRepo, receiptRepo, who), new ProjectService(projectRepo, receiptRepo, who),
                 attachments, userRepo, new SupabaseActivityLogRepository(rest), "Cloud Database", null,
                 localDataImporter, new SupabaseBugReportRepository(rest), new SupabaseMessageRepository(rest),
-                new SupabaseCompanyRepository(rest), new SupabaseAppReleaseRepository(http, rest), rest);
+                new SupabaseCompanyRepository(rest), new SupabaseAppReleaseRepository(http, rest), rest, receiptSync);
+    }
+
+    private static OfflineReceiptSyncService createReceiptSync(RestClient rest,
+                                                                SupabaseAttachmentStore attachments,
+                                                                CurrentUser who) {
+        OfflineSyncKeyStore keyStore;
+        if (System.getProperty("os.name", "").toLowerCase(java.util.Locale.ROOT).startsWith("windows")) {
+            keyStore = new WindowsOfflineSyncKeyStore();
+        } else {
+            return null;
+        }
+        String appData = System.getenv("APPDATA");
+        Path root = appData == null || appData.isBlank()
+                ? Path.of(System.getProperty("user.home"), "AppData", "Roaming") : Path.of(appData);
+        Path queueFile = root.resolve("BRED").resolve("receipt-sync.enc");
+        try {
+            return new OfflineReceiptSyncService(new EncryptedOfflineQueueStore(queueFile, keyStore),
+                    rest, attachments, who::get);
+        } catch (IOException error) {
+            java.util.logging.Logger.getLogger(AppContext.class.getName()).log(
+                    java.util.logging.Level.WARNING,
+                    "Offline receipt synchronization is unavailable; the encrypted queue was left unchanged.",
+                    error);
+            return null;
+        }
     }
 
     /**

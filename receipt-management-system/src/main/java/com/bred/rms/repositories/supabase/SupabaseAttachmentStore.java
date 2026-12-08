@@ -37,6 +37,24 @@ public final class SupabaseAttachmentStore implements AttachmentStore {
         return source;
     }
 
+    /** Uploads an attachment to a stable receipt-scoped path so a retried offline operation can reuse it. */
+    public Attachment uploadAtPath(UUID receiptId, String path, String fileName, byte[] data)
+            throws AttachmentException {
+        String contentType = AttachmentRules.contentType(fileName);
+        if (receiptId == null || path == null || !path.startsWith(receiptId + "/")
+                || !path.matches("[A-Za-z0-9._/-]+") || path.contains("../") || path.endsWith("/..")
+                || contentType == null || data == null || data.length == 0
+                || data.length > AttachmentRules.MAX_BYTES) {
+            throw new AttachmentException("That receipt attachment cannot be synchronized.");
+        }
+        try {
+            rest.uploadObject(BUCKET, path, data, contentType, true);
+        } catch (SupabaseException e) {
+            throw new AttachmentException(describe(e, "upload"), e.isNetworkError());
+        }
+        return new Attachment(fileName, path);
+    }
+
     @Override public Attachment upload(UUID receiptId, Path source) throws AttachmentException {
         AttachmentRules.check(source);
         byte[] data;
@@ -50,7 +68,7 @@ public final class SupabaseAttachmentStore implements AttachmentStore {
         try {
             rest.uploadObject(BUCKET, path, data, AttachmentRules.contentType(display));
         } catch (SupabaseException e) {
-            throw new AttachmentException(describe(e, "upload"));
+            throw new AttachmentException(describe(e, "upload"), e.isNetworkError());
         }
         return new Attachment(display, path);
     }
@@ -59,7 +77,7 @@ public final class SupabaseAttachmentStore implements AttachmentStore {
         try {
             return rest.downloadObject(BUCKET, a.storagePath());
         } catch (SupabaseException e) {
-            throw new AttachmentException(describe(e, "open"));
+            throw new AttachmentException(describe(e, "open"), e.isNetworkError());
         }
     }
 
@@ -67,7 +85,7 @@ public final class SupabaseAttachmentStore implements AttachmentStore {
         try {
             rest.deleteObject(BUCKET, a.storagePath());
         } catch (SupabaseException e) {
-            throw new AttachmentException(describe(e, "remove"));
+            throw new AttachmentException(describe(e, "remove"), e.isNetworkError());
         }
     }
 

@@ -29,6 +29,7 @@ grant usage on schema tests to service_role;
 grant execute on all functions in schema tests to service_role;
 
 delete from public.password_reset_rate_limits where key_hash = repeat('a', 64);
+
 select tests.expect_true(
   public.consume_password_reset_rate_limit(repeat('a', 64), 1, 60),
   'password reset rate limit allows the first request'
@@ -38,6 +39,21 @@ select tests.expect_true(
   'password reset rate limit blocks repeated requests'
 );
 delete from public.password_reset_rate_limits where key_hash = repeat('a', 64);
+
+delete from public.edge_function_rate_limits where key_hash = repeat('b', 64);
+select tests.expect_true(
+  public.consume_edge_function_rate_limit(repeat('b', 64), 2, 60),
+  'Edge Function rate limit allows the first request'
+);
+select tests.expect_true(
+  public.consume_edge_function_rate_limit(repeat('b', 64), 2, 60),
+  'Edge Function rate limit allows a request within the configured allowance'
+);
+select tests.expect_true(
+  not public.consume_edge_function_rate_limit(repeat('b', 64), 2, 60),
+  'Edge Function rate limit blocks excess requests'
+);
+delete from public.edge_function_rate_limits where key_hash = repeat('b', 64);
 
 -- fixtures (as superuser)
 insert into auth.users(id, email) values

@@ -1,5 +1,6 @@
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { createClient, type SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { passwordValidationError } from "../_shared/password.ts";
+import { trustedClientIp } from "../_shared/trusted_client_ip.ts";
 
 type Registration = {
   full_name: string;
@@ -20,6 +21,8 @@ const cors = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
   "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+  "Cache-Control": "no-store",
+  "X-Content-Type-Options": "nosniff",
 };
 
 function json(body: unknown, status = 200): Response {
@@ -73,6 +76,36 @@ function parseRegistration(value: unknown): Registration {
   return registration;
 }
 
+async function hashRateLimitKey(value: string, secret: string): Promise<string> {
+  const key = await crypto.subtle.importKey(
+    "raw",
+    new TextEncoder().encode(secret),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"],
+  );
+  const digest = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(value));
+  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+async function consumeRegistrationRateLimit(
+  service: SupabaseClient,
+  value: string,
+  maxRequests: number,
+  secret: string,
+): Promise<boolean> {
+  const { data, error } = await service.rpc("consume_edge_function_rate_limit", {
+    p_key_hash: await hashRateLimitKey(value, secret),
+    p_max_requests: maxRequests,
+    p_window_seconds: 3600,
+  });
+  if (error) {
+    console.error("Registration rate limiting failed:", error);
+    throw new HttpError(503, "Registration is temporarily unavailable.");
+  }
+  return data === true;
+}
+
 Deno.serve(async (request) => {
   if (request.method === "OPTIONS") return new Response("ok", { headers: cors });
 
@@ -101,6 +134,18 @@ Deno.serve(async (request) => {
     } catch (error) {
       if (error instanceof HttpError) throw error;
       throw new HttpError(400, "A valid JSON request body is required.");
+    }
+
+    const clientIp = trustedClientIp(
+      request.headers,
+      Deno.env.get("TRUSTED_PROXY_IPS"),
+    );
+    if (clientIp
+      && !await consumeRegistrationRateLimit(service, `ip:${clientIp}`, 10, serviceKey)) {
+      throw new HttpError(429, "Too many registration attempts. Please wait and try again.");
+    }
+    if (!await consumeRegistrationRateLimit(service, `email:${registration.email}`, 3, serviceKey)) {
+      throw new HttpError(429, "Too many registration attempts for this email.");
     }
 
     const { data: created, error: createError } = await service.auth.admin.createUser({

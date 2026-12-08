@@ -327,5 +327,7 @@ class ConstructionCalculationsTest {
                 ConstructionCalculations.nextOfflineStatus("Syncing", false));
         assertEquals("Synced",
                 ConstructionCalculations.nextOfflineStatus("Synced", false));
+        assertEquals("Conflict",
+                ConstructionCalculations.nextOfflineStatus("Conflict", true));
     }
 }

@@ -230,7 +230,8 @@ public final class SupabaseReceiptRepository implements ReceiptRepository, Recei
                 Json.decimal(row, "ewt_rate"),
                 row.hasNonNull("classification") ? Json.text(row, "classification") : "Unclassified",
                 row.hasNonNull("supplier_tax_classification")
-                        ? Json.text(row, "supplier_tax_classification") : "UNCLASSIFIED", payments);
+                        ? Json.text(row, "supplier_tax_classification") : "UNCLASSIFIED", payments,
+                row.path("sync_version").asLong(1));
     }
 
     private static InvoicePayment mapPayment(JsonNode row) {

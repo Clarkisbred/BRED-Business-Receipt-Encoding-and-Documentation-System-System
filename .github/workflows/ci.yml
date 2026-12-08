@@ -5,6 +5,10 @@ on:
   push:
   workflow_dispatch:
 
+concurrency:
+  group: bred-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
@@ -37,7 +41,9 @@ jobs:
           deno-version: v2.x
 
       - name: Test shared Edge Function validation
-        run: deno test receipt-management-system/supabase/functions/_shared/password.test.ts
+        run: |
+          deno test receipt-management-system/supabase/functions/_shared/password.test.ts
+          deno test receipt-management-system/supabase/functions/_shared/trusted_client_ip.test.ts
 
       - name: Test Java application
         working-directory: receipt-management-system

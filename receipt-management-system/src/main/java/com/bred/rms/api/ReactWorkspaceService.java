@@ -24,6 +24,7 @@ import com.bred.rms.repositories.AttachmentRules;
 import com.bred.rms.security.Module;
 import com.bred.rms.services.ReceiptQuery;
 import com.bred.rms.supabase.SupabaseException;
+import com.bred.rms.sync.OfflineReceiptSyncService;
 import com.bred.rms.ui.construction.ConstructionPanel;
 import com.bred.rms.ui.theme.ThemeManager;
 import com.bred.rms.ui.map.NominatimGeocoder;
@@ -158,6 +159,40 @@ final class ReactWorkspaceService {
             };
             default -> throw new IllegalArgumentException("This workspace does not support that action.");
         };
+    }
+
+    List<OfflineReceiptSyncService.Status> receiptSyncStatuses() {
+        if (context.receiptSync == null) {
+            throw new UnsupportedOperationException("Offline receipt synchronization is unavailable.");
+        }
+        try {
+            return context.receiptSync.statuses(currentUser());
+        } catch (java.io.IOException error) {
+            throw new java.io.UncheckedIOException(error);
+        }
+    }
+
+    OfflineReceiptSyncService.Status enqueueReceiptSync(String id, JsonNode values) {
+        if (context.receiptSync == null) {
+            throw new UnsupportedOperationException("Offline receipt synchronization is unavailable.");
+        }
+        try {
+            return context.receiptSync.enqueue(currentUser(), id, values,
+                    values == null ? null : values.path("retainedAttachments"));
+        } catch (java.io.IOException error) {
+            throw new java.io.UncheckedIOException(error);
+        }
+    }
+
+    void retryReceiptSync(String idempotencyKey) {
+        if (context.receiptSync == null) {
+            throw new UnsupportedOperationException("Offline receipt synchronization is unavailable.");
+        }
+        try {
+            context.receiptSync.retry(currentUser(), idempotencyKey);
+        } catch (java.io.IOException error) {
+            throw new java.io.UncheckedIOException(error);
+        }
     }
 
     List<LocalApiServer.MapSearchResult> searchMap(String query) {
@@ -331,6 +366,7 @@ final class ReactWorkspaceService {
                 "supplier", suppliers.containsKey(receipt.supplierId())
                         ? suppliers.get(receipt.supplierId()).businessName() : "Unavailable supplier",
                 "supplierTaxClassification", receipt.supplierTaxClassification(),
+                "syncVersion", receipt.syncVersion(),
                 "supplierTin", suppliers.containsKey(receipt.supplierId())
                         ? suppliers.get(receipt.supplierId()).tin() : "",
                 "supplierAddress", suppliers.containsKey(receipt.supplierId())
@@ -1529,7 +1565,9 @@ final class ReactWorkspaceService {
                         Files.write(temporaryFile, bytes);
                         uploaded.add(context.attachments.upload(receiptId, temporaryFile));
                     } catch (AttachmentException uploadFailure) {
-                        operationFailure = new IllegalArgumentException(uploadFailure.getMessage(), uploadFailure);
+                        operationFailure = uploadFailure.isNetwork()
+                                ? new RepositoryException(uploadFailure.getMessage(), true)
+                                : new IllegalArgumentException(uploadFailure.getMessage(), uploadFailure);
                         throw operationFailure;
                     } catch (java.io.IOException ioFailure) {
                         operationFailure = new IllegalStateException("Could not read the selected receipt attachment.", ioFailure);

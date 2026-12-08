@@ -309,6 +309,8 @@ public final class LocalApiServer implements AutoCloseable {
                 } else {
                     handleDashboard(exchange);
                 }
+            } else if ("/api/v1/receipt-sync".equals(path)) {
+                handleReceiptSync(exchange, method);
             } else if ("/api/v1/theme".equals(path)) {
                 handleTheme(exchange, method);
             } else if (path.startsWith("/api/v1/map/tiles/")) {
@@ -622,6 +624,50 @@ public final class LocalApiServer implements AutoCloseable {
         }
     }
 
+    private void handleReceiptSync(HttpExchange exchange, String method) throws IOException, RequestException {
+        User user;
+        synchronized (sessionLock) {
+            user = backend.current();
+        }
+        if (user == null) {
+            sendError(exchange, 401, "signed_out", "Sign in to continue.");
+            return;
+        }
+        if (!Module.RECEIPTS.allows(user.role())) {
+            sendError(exchange, 403, "forbidden", "Your BRED role cannot open the Receipts workspace.");
+            return;
+        }
+        try {
+            if ("GET".equals(method)) {
+                sendJson(exchange, 200, backend.receiptSyncStatuses());
+                return;
+            }
+            if (!"POST".equals(method)) {
+                methodNotAllowed(exchange, "GET, POST");
+                return;
+            }
+            JsonNode request = readJson(exchange, MAX_RECEIPT_REQUEST_BYTES);
+            String action = request.path("action").asText("");
+            if ("enqueue".equals(action)) {
+                String id = request.path("id").isTextual() ? request.path("id").asText() : null;
+                sendJson(exchange, 202, backend.enqueueReceiptSync(id, request.path("values")));
+            } else if ("retry".equals(action)) {
+                backend.retryReceiptSync(request.path("idempotencyKey").asText(""));
+                sendJson(exchange, 202, Map.of("accepted", true));
+            } else {
+                sendError(exchange, 400, "invalid_request", "Choose a supported receipt synchronization action.");
+            }
+        } catch (IllegalArgumentException invalid) {
+            sendError(exchange, 400, "invalid_request", invalid.getMessage());
+        } catch (UnsupportedOperationException unavailable) {
+            sendError(exchange, 503, "offline_sync_unavailable",
+                    "Offline receipt saving is not available on this computer.");
+        } catch (java.io.UncheckedIOException storageFailure) {
+            sendError(exchange, 500, "sync_queue_unavailable",
+                    "BRED could not safely read or save its encrypted receipt queue.");
+        }
+    }
+
     private void handleDashboard(HttpExchange exchange) throws IOException {
         synchronized (sessionLock) {
             if (backend.current() == null) {
@@ -683,6 +729,10 @@ public final class LocalApiServer implements AutoCloseable {
                 sendError(exchange, 403, "forbidden", denied.getMessage());
             } catch (IllegalArgumentException | com.bred.rms.models.ValidationException invalid) {
                 sendError(exchange, 400, "invalid_request", invalid.getMessage());
+            } catch (com.bred.rms.repositories.RepositoryException failure) {
+                if (!failure.isNetwork()) throw failure;
+                sendError(exchange, 503, "network_unavailable",
+                        "The Cloud Database could not be reached. BRED could not confirm the result; check the record before retrying.");
             }
         }
     }
@@ -883,6 +933,7 @@ public final class LocalApiServer implements AutoCloseable {
         closed = true;
         server.stop(0);
         executor.shutdownNow();
+        backend.close();
         Arrays.fill(tokenBytes, (byte) 0);
     }
 
@@ -950,6 +1001,23 @@ public final class LocalApiServer implements AutoCloseable {
 
         @Override public List<MapSearchResult> mapSearch(String query) {
             return workspaces.searchMap(query);
+        }
+
+        @Override public List<com.bred.rms.sync.OfflineReceiptSyncService.Status> receiptSyncStatuses() {
+            return workspaces.receiptSyncStatuses();
+        }
+
+        @Override public com.bred.rms.sync.OfflineReceiptSyncService.Status enqueueReceiptSync(
+                String id, JsonNode values) {
+            return workspaces.enqueueReceiptSync(id, values);
+        }
+
+        @Override public void retryReceiptSync(String idempotencyKey) {
+            workspaces.retryReceiptSync(idempotencyKey);
+        }
+
+        @Override public void close() {
+            if (context.receiptSync != null) context.receiptSync.close();
         }
     }
 }

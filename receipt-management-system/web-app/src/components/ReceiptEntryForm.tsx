@@ -2,6 +2,8 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { ChevronDown, Plus, X } from 'lucide-react';
 import Decimal from 'decimal.js';
 import { loadModulePage, saveModuleRecord, type ModulePageData, type ModuleRecord } from '../api/modules';
+import { DesktopApiError } from '../api/desktop';
+import { enqueueOfflineReceipt } from '../api/receiptSync';
 import { formatPhilippineTin } from '../utils/tin';
 import { ModuleSelect } from './ModuleSelect';
 import { InvoicePaymentPanel } from './InvoicePaymentPanel';
@@ -151,6 +153,7 @@ export function ReceiptEntryForm({
   const [existingAttachments, setExistingAttachments] = useState<ExistingAttachment[]>(() => receiptAttachments(receipt));
   const [files, setFiles] = useState<File[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const [offlineSaveAvailable, setOfflineSaveAvailable] = useState(false);
   const [supplierDialog, setSupplierDialog] = useState(false);
   const [newSupplier, setNewSupplier] = useState<NewSupplier>({
     businessName: '',
@@ -193,6 +196,8 @@ export function ReceiptEntryForm({
   const netTotal = grandTotal.minus(ewtAmount).toDecimalPlaces(2, Decimal.ROUND_HALF_UP);
   const isInvoice = type === 'sales_invoice' || type === 'cash_invoice';
   const isNewInvoice = !receipt && isInvoice;
+  const hasInvoicePaymentHistory = Boolean(receipt && isInvoice
+    && Array.isArray(receipt.values.payments) && receipt.values.payments.length > 0);
   const initialPayment = amount(initialPaymentAmount);
   const previewBalance = Decimal.max(netTotal.minus(initialPayment), 0);
   const previewStatus = initialPayment.greaterThanOrEqualTo(netTotal) && netTotal.greaterThan(0)
@@ -271,6 +276,8 @@ export function ReceiptEntryForm({
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError(null);
+    const submitter = (event.nativeEvent as SubmitEvent).submitter;
+    const queueOffline = submitter instanceof HTMLButtonElement && submitter.value === 'queue-offline';
     if (!receiptNo.trim()) {
       setError('Receipt number is required.');
       return;
@@ -322,13 +329,22 @@ export function ReceiptEntryForm({
       setError('VAT cannot be recorded for a Non-VAT or VAT-exempt supplier.');
       return;
     }
+    if (queueOffline && isNewInvoice && initialPayment.greaterThan(0)) {
+      setError('An invoice with an initial payment cannot be saved offline. Connect and record the payment separately.');
+      return;
+    }
+    if (queueOffline && hasInvoicePaymentHistory) {
+      setError('An invoice with payment history cannot be changed offline. Connect before editing it.');
+      return;
+    }
+    setOfflineSaveAvailable(false);
     onSavingChange(true);
     try {
       const attachments = await Promise.all(files.map(async (file) => ({
         name: file.name,
         data: await fileAsBase64(file),
       })));
-      const updated = await saveModuleRecord('RECEIPTS', 'save', {
+      const values = {
         receiptNo,
         date,
         type,
@@ -350,7 +366,15 @@ export function ReceiptEntryForm({
         })),
         attachments,
         existingAttachmentPaths: existingAttachments.map((attachment) => attachment.storagePath),
-      }, savedInvoiceId ?? receipt?.id);
+        expectedVersion: Number(receipt?.values.syncVersion ?? 0),
+        retainedAttachments: existingAttachments,
+      };
+      if (queueOffline) {
+        await enqueueOfflineReceipt(receipt?.id, values);
+        onSaved(page);
+        return;
+      }
+      const updated = await saveModuleRecord('RECEIPTS', 'save', values, savedInvoiceId ?? receipt?.id);
       if (isNewInvoice && initialPayment.greaterThan(0)) {
         const savedInvoice = updated.rows.find((row) => (
           valueText(row.values.receiptNo) === receiptNo.trim()
@@ -378,6 +402,13 @@ export function ReceiptEntryForm({
         onSaved(updated);
       }
     } catch (reason) {
+      const canQueue = reason instanceof DesktopApiError
+        && reason.status === 503
+        && reason.code === 'network_unavailable'
+        && !savedInvoiceId
+        && !(isNewInvoice && initialPayment.greaterThan(0))
+        && !hasInvoicePaymentHistory;
+      setOfflineSaveAvailable(canQueue);
       setError(reason instanceof Error
         ? savedInvoiceId
           ? `The invoice is saved, but its initial payment could not be confirmed: ${reason.message} Retry to safely confirm it.`
@@ -709,6 +740,11 @@ export function ReceiptEntryForm({
         <div className="module-form-actions">
           <button className="button button-secondary" type="button" onClick={onCancel} disabled={saving}>Cancel</button>
           <button className="button button-primary" type="submit" disabled={saving}>{saving ? 'Saving…' : receipt ? 'Save changes' : 'Save receipt'}</button>
+          {offlineSaveAvailable && (
+            <button className="button button-secondary" type="submit" value="queue-offline" disabled={saving}>
+              Save receipt offline
+            </button>
+          )}
         </div>
       </form>
 

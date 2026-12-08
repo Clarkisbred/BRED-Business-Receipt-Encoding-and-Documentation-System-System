@@ -17,6 +17,8 @@ class CleanupTest {
     private static final List<String> FORBIDDEN = List.of("germs", "bred emergency", "red cross", "incident", "dispatch", "responder", "evacuation");
     /** Swing's own term; not a leftover. */
     private static final String ALLOWED_PHRASE = "event dispatch thread";
+    /** Legitimate browser event delivery; not an old emergency concept. */
+    private static final String ALLOWED_BROWSER_EVENT = "window.dispatchevent";
 
     @Test
     void noGermsLeftovers() throws IOException {
@@ -42,7 +44,8 @@ class CleanupTest {
             String text;
             try {
                 text = Files.readString(f).toLowerCase(Locale.ROOT).replace(ALLOWED_PHRASE, "")
-                        .replace("eventdispatchthread", "");
+                        .replace("eventdispatchthread", "")
+                        .replace(ALLOWED_BROWSER_EVENT, "");
             } catch (IOException notText) {
                 continue; // binary file
             }
