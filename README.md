@@ -5,27 +5,101 @@
 
 ## Overview
 
-**BRED (Business Receipt Encoding and Documentation)** is a Java desktop application designed to securely encode, organize, search, and manage official business receipts and supplier transactions. It provides a centralized platform for maintaining digital receipt records, tracking purchases, managing project-related expenses, and generating transaction reports.
+**BRED (Business Receipt Encoding and Documentation)** is a Java desktop application for organizing business receipts, supplier transactions, project expenses, and construction operations. It provides a centralized workspace for encoding records, reviewing supporting documents, producing reports, coordinating users, and monitoring project activity.
 
-The system allows authorized users to encode receipt information, maintain supplier records, upload receipt attachments, and associate transactions with specific projects. Each receipt is stored in a searchable digital archive, making it easier to retrieve, review, and monitor business transactions.
-
-BRED supports both local database storage and Supabase integration, providing flexible data storage options. It also incorporates role-based user accounts, activity logging, and customizable FlatLaf themes to provide a structured, secure, and user-friendly desktop experience.
+BRED is designed for company-based workflows and provides role-aware screens, shared records, local and cloud-ready data modes, and a customizable desktop interface.
 
 ## Key Features
 
-- **Receipt Management** – Add, view, edit, delete, and organize encoded business receipts.
-- **Detailed Receipt Records** – Maintain receipt numbers, transaction dates, TIN numbers, supplier information, purchased items, quantities, unit prices, and total amounts.
-- **Product and Item Tracking** – Record individual purchased items, including descriptions, quantities, unit prices, and subtotals.
-- **Supplier Management** – Maintain supplier information, including business names, addresses, contact details, and TIN numbers.
-- **Project Management** – Associate receipts with specific projects to organize and monitor project-related purchases and expenses.
-- **Search and Filtering** – Retrieve receipts using receipt numbers, TIN numbers, supplier names, product descriptions, dates, or project names.
-- **Receipt Attachments** – Upload and manage scanned copies, photographs, and PDF versions of original receipts.
-- **Expense Monitoring** – Track purchase amounts and expenses across different projects and suppliers.
-- **Reports and Analytics** – Generate transaction reports and expense summaries based on dates, projects, suppliers, and other criteria.
-- **Role-Based User Accounts** – Manage user accounts, roles, and access permissions to control system functionality.
-- **Activity Logs** – Maintain records of receipt encoding, modifications, and other system activities.
-- **Flexible Database Storage** – Support local database storage and Supabase integration.
-- **Customizable Interface** – Utilize FlatLaf themes to provide different desktop appearance options.
+### Dashboard
+- **Financial overview** – Track total expenses, monthly spending, receipt counts, project totals, and cost variance.
+- **Project overview** – Review project receipt counts and spending summaries.
+- **Billing overview** – View gross billings, collections, outstanding balances, overdue billings, and BOQ cost variance.
+- **Compliance alerts** – Monitor expiration alerts and project-related compliance issues.
+
+### Receipt Management
+- **Create and maintain receipts** – Add, edit, view, and delete business receipts.
+- **Detailed receipt records** – Store receipt numbers and dates, supplier details, TIN numbers, purchased items, quantities, unit prices, subtotals, VAT, discounts, additional charges, and grand totals.
+- **Paper-style receipt view** – Review complete receipts in a printable-style document layout.
+- **Receipt search** – Search by receipt number, TIN, supplier, purchased item, project, or date range.
+- **Pagination and sorting** – Navigate large receipt directories and sort the displayed data.
+- **Supplier and project association** – Link receipts to the appropriate supplier and project.
+- **Attachment management** – Upload, store, view, and open scanned images or PDF attachments.
+- **Receipt history** – Review record details, including encoder and modification information.
+- **Document import** – Import supported PDF, image, spreadsheet, text, and document files for receipt extraction.
+- **Admin review workflow** – Review extracted documents and receipt drafts before approving them into the database.
+- **Excel tools** – Import receipt workbooks and create reusable Excel templates.
+
+### Supplier and Project Records
+- **Supplier directory** – Maintain supplier business names, TINs, addresses, and contact details.
+- **Project directory** – Maintain project names, codes, fund sources, receipt counts, and project spending totals.
+- **Linked records** – Associate suppliers and projects with receipts and construction records.
+
+### Construction Management
+- **Projects and planning** – Contracts, BOQ items, cost estimates, variation orders, amendments, activities, accomplishments, milestones, schedules, time extensions, project documents, and offline records.
+- **Billing and finance** – Billings, billing lines and deductions, retentions, advance recoveries, collections, cash advances, project expenses, payables, payments, royalties, cash movements, P&L records, tax calendar, and withholding records.
+- **Procurement and materials** – Purchase requisitions, purchase orders, goods receipts, material stock, stock movements, suppliers, and material tests.
+- **Workforce and equipment** – Wage configurations, workers, attendance, labor costs, equipment, usage, allocations, fuel, cost postings, downtime, and maintenance.
+- **Safety and quality** – Safety programs, safety records, toolbox meetings, inspections, quality NCRs, corrective actions, project risks, and risk updates.
+- **Documents and closeout** – Project locations, closeout records, checklists, punch items, handover documents, licenses, permits, bids, securities, insurance, warranties, and subcontracts.
+- **Construction workspace search** – Quickly find construction modules within the management workspace.
+
+### Reports and Exports
+- **Grouped transaction reports** – Summarize receipts by project, supplier, or month.
+- **Construction reports** – Generate reports for compliance expiration, failed tests, safety records, bids, subcontract balances, equipment, cash advances, tax calendar, progress, milestones, billing, collections, payables, cash flow, procurement, inventory, risks, quality, closeout, and BOQ cost variance.
+- **Date-range filtering** – Filter reports using start and end dates.
+- **CSV export** – Export receipt records or report data as CSV files.
+- **Excel export** – Export receipt data as Excel workbooks.
+- **PDF export** – Export construction reports as PDF documents.
+- **Report status** – Mark exported reports as Draft, Approved, or Finalized.
+
+### Communication
+- **Company chat** – Send and receive messages shared within a company workspace.
+- **Private messaging** – Start direct conversations with available teammates.
+- **Urgent messages** – Mark messages for high-priority attention.
+- **Message search and contact search** – Find conversations and teammates quickly.
+- **Automatic message refresh** – Keep recent company and private conversations updated.
+- **Broadcast announcements** – Send announcements to selected accounts or companies.
+- **Creator message history** – Search cross-company direct, group, and broadcast message history.
+
+### Live Project Map
+- **Project markers** – Associate projects with verified geographic locations.
+- **Map view** – Review project locations visually.
+- **Status filtering** – Filter project markers by active, delayed, at-risk, stopped, or completed status.
+- **Location search** – Search for addresses or places and add selected locations to projects.
+
+### Accounts and Administration
+- **Role-aware access** – Separate capabilities for Creator, Administrator, and Encoder roles.
+- **Registration and approval** – Apply to join or create a company and have account applications reviewed.
+- **User management** – Add, edit, activate or deactivate, approve, reject, reset, and remove users.
+- **Account status tracking** – Review registration details and pending or approved account states.
+- **Company management** – Review company information and company-level activity.
+- **Creator tools** – Access cross-company administration and message history where authorized.
+- **Activity logs** – Review system and record activity.
+- **Bug reporting** – Submit bug reports with descriptions and optional images.
+
+### Assistant and Import Tools
+- **Ducky assistant** – Use an in-app assistant for workspace questions and document support.
+- **Chat history** – Create and maintain assistant conversations.
+- **Document OCR** – Extract text locally from attached documents.
+- **Document review** – Attach PDF, image, spreadsheet, and text documents for processing.
+- **Permission-aware tools** – Ducky actions are limited to read-only or explicitly approved operations.
+
+### Settings and Updates
+- **Appearance themes** – Switch between light and dark modes and select from available appearance styles.
+- **Custom accent colors** – Choose a personal accent color or return to the theme accent.
+- **Live theme preview** – Preview appearance settings while configuring them.
+- **Password management** – Change the signed-in account password.
+- **Data migration tools** – Move existing local data or Excel receipt records into a shared company database.
+- **Update checking** – Check for application updates and receive update progress.
+- **Automatic update preferences** – Choose manual confirmation or automatic update behavior.
+
+### Storage and Reliability
+- **Flexible data storage** – Use local or shared cloud-backed storage depending on configuration.
+- **Encrypted offline queue support** – Queue and synchronize supported operations when network access is unavailable.
+- **Desktop attachment storage** – Manage receipt images and document attachments.
+- **Refreshable views** – Reload live directory, dashboard, reports, and administrative data.
+- **Recent update notifications** – Check application releases and version information.
 
 ## Receipt Information
 
