@@ -398,7 +398,9 @@ describe('ModuleWorkspace', () => {
       createAction: 'save',
     };
     loadModulePage.mockResolvedValueOnce(usersPage);
-    saveModuleRecord.mockResolvedValueOnce(usersPage);
+    saveModuleRecord
+      .mockRejectedValueOnce(new Error('Reset service unavailable.'))
+      .mockResolvedValueOnce(usersPage);
     render(<ModuleWorkspace module="USERS" />);
 
     await screen.findByText('Account owner');
@@ -414,6 +416,9 @@ describe('ModuleWorkspace', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Send reset' }));
     confirmation = await screen.findByRole('dialog');
     fireEvent.click(within(confirmation).getByRole('button', { name: 'Send reset link' }));
+    expect(await within(confirmation).findByRole('alert')).toHaveTextContent('Reset service unavailable.');
+    expect(confirmation).toBeInTheDocument();
+    fireEvent.click(within(confirmation).getByRole('button', { name: 'Send reset link' }));
 
     await waitFor(() => expect(saveModuleRecord).toHaveBeenCalledWith(
       'USERS',
@@ -421,6 +426,7 @@ describe('ModuleWorkspace', () => {
       {},
       'user-1',
     ));
+    expect(saveModuleRecord).toHaveBeenCalledTimes(2);
     expect(await screen.findByText('Password reset email sent to owner@example.test.')).toBeInTheDocument();
   });
 
