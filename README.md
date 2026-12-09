@@ -69,7 +69,7 @@ BRED aims to improve receipt documentation, supplier record management, project 
 
 ## Acknowledgments & Project Inspiration
 
-BRED (Business Receipt Encoding and Documentation System) was developed with inspiration from an earlier Object-Oriented Programming (OOP) project defense: **GERMS – Emergency Response Management System**, a group project envisioned as a prototype emergency response management platform for potential use in organizations such as the Red Cross.
+BRED (Business Receipt Encoding and Documentation System) was developed with inspiration from an earlier Object-Oriented Programming (OOP) project defense: **GERMS – Gudo Emergency Response Management System**, a group project envisioned as a prototype emergency response management platform for potential use in organizations such as the Red Cross.
 
 The original GERMS project was developed by:
 
@@ -85,7 +85,7 @@ You can explore the original GERMS project here:
 
 The original project served as a backdrop and source of inspiration for the development of BRED. Its concepts, project experience, and the work behind GERMS helped inspire the direction of this new system.
 
-Special thanks to my friends and former groupmates for their contributions to the original project and for being part of the experience that inspired BRED. Their work deserves recognition, and this acknowledgment is dedicated to giving credit where it is due.
+Special thanks to my friends and former groupmates for their contributions to the original project and for being part of the experience that inspired BRED. Their work deserves recognition, and this acknowledgment is dedicated to giving credit where it is due during the defense for OOP.
 
 ### Disclaimer
 
