@@ -68,13 +68,13 @@ if (-not (Test-Path -LiteralPath $jdkReleasePath -PathType Leaf)) {
 }
 
 $jpackageVersion = (& $jpackagePath --version | Out-String).Trim()
-if ($LASTEXITCODE -ne 0 -or $jpackageVersion -notmatch '^21(?:\.|$)') {
-    throw "Java 21 jpackage is required; found '$jpackageVersion'."
+if ($LASTEXITCODE -ne 0 -or $jpackageVersion -notmatch '^25(?:\.|$)') {
+    throw "Java 25 jpackage is required; found '$jpackageVersion'."
 }
 
 $jdkRelease = [System.IO.File]::ReadAllText($jdkReleasePath)
-if ($jdkRelease -notmatch '(?m)^JAVA_VERSION="21(?:\.|")') {
-    throw 'The Java runtime beside jpackage must be Java 21.'
+if ($jdkRelease -notmatch '(?m)^JAVA_VERSION="25(?:\.|")') {
+    throw 'The Java runtime beside jpackage must be Java 25.'
 }
 
 $mavenCommand = Get-Command mvn -ErrorAction Stop

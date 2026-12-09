@@ -6,9 +6,9 @@ features remain usable if Ollama or Tesseract is unavailable.
 ## 1. Required software
 
 - Windows 11 (for the Windows OCR and MSI steps).
-- Temurin/OpenJDK 21 LTS. The Maven compiler target remains Java 21.
+- Temurin/OpenJDK 25 LTS. The Maven compiler and packaged runtime target Java 25.
 - Apache Maven 3.10.2 or compatible Maven 3.x.
-- A Java 21 JDK when building Windows packages; `jpackage` bundles a Java runtime in BRED's app image.
+- A Java 25 JDK when building Windows packages; `jpackage` bundles a Java runtime in BRED's app image.
 - Ollama and Tesseract are optional external programs; neither is bundled in BRED's installer.
 
 ## 2. Maven dependencies
@@ -21,7 +21,7 @@ features remain usable if Ollama or Tesseract is unavailable.
 | Jackson JSR-310 | 2.17.2 | Already present for Java date/time types. |
 | OpenCSV | 5.12.0 | CSV parsing with quoted fields and configurable formats. |
 | Apache PDFBox | 3.0.8 | PDF text and page processing. Maven resolves `fontbox` and `pdfbox-io`; do not download standalone/app/debugger/preflight packages. |
-| Tess4J | 5.21.0 (`provided`) | Compile-time Java/JNA bridge. Its published Maven metadata targets Java 17, compatible with Java 21. |
+| Tess4J | 5.21.0 (`provided`) | Compile-time Java/JNA bridge. Its published Maven metadata targets Java 17, compatible with Java 25. |
 
 JUnit Jupiter 5.10.3 and FlatLaf 3.5.4 remain unchanged. Tess4J also declares PDFBox 3.0.8, matching the direct PDFBox dependency. Its PDFBox tools dependency is excluded so
 the application does not pull in PDFBox's debugger application. Scanned PDF pages can be rendered with PDFBox's core
