@@ -1,6 +1,6 @@
 # Setup guide: run BRED with Supabase
 
-The app requires Supabase; it does not silently create or use a local database. You need a Supabase account, Java 21+
+The app requires Supabase; it does not silently create or use a local database. You need a Supabase account, Java 25+
 and Maven on the computer that runs the app.
 
 ## 1. Create the Supabase project
@@ -107,7 +107,7 @@ HKLM with `WindowsInstaller=1` and an `MsiExec /X` uninstall command, indicating
 This is machine-specific evidence, not a package definition for other computers.
 
 The repository does not contain the original MSI or its original build inputs. The MSI's original install source is
-no longer available and its cached MSI could not be located. A repeatable Java 21 jpackage build script is provided
+no longer available and its cached MSI could not be located. A repeatable Java 25 jpackage build script is provided
 below; it preserves the required update identity supplied for future MSI builds:
 `7B6F2C1E-4A8D-4F3B-9C1A-5E2D8F0A1B34`; the handoff rejects packages whose MSI metadata does not match it or include
 the installed version in the MSI Upgrade table. The installed package version (1.0.5) also differs from this source
@@ -116,7 +116,7 @@ tested against the existing installation in an isolated environment.
 
 ### Build a Windows MSI
 
-Run this from the `receipt-management-system` project directory on Windows with a Java 21 JDK, Maven, and WiX
+Run this from the `receipt-management-system` project directory on Windows with a Java 25 JDK, Maven, and WiX
 Toolset 3 (`candle.exe` and `light.exe`) available. The script runs `mvn -DskipTests package`, validates the shaded
 JAR's entry point and bundled libraries, builds a jpackage app image, and checks that its launcher and Java runtime
 are present before creating an MSI. The requested MSI version must exactly match the Maven version in `pom.xml`;

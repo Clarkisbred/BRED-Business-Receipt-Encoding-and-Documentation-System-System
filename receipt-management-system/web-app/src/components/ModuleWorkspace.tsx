@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useId, useMemo, useState, type FormEvent } from 'react';
 import {
   AlertCircle,
   Bug,
@@ -6,6 +6,7 @@ import {
   Check,
   Download,
   LockKeyhole,
+  Mail,
   MapPin,
   Moon,
   Palette,
@@ -131,6 +132,8 @@ export function ModuleWorkspace({ module }: { module: ModuleKey }) {
   const [query, setQuery] = useState('');
   const [editingId, setEditingId] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<{ id: string; itemName: string } | null>(null);
+  const [passwordResetTarget, setPasswordResetTarget] = useState<{ id: string; email: string } | null>(null);
+  const [passwordResetError, setPasswordResetError] = useState<string | null>(null);
   const [formValues, setFormValues] = useState<Record<string, string | number | boolean>>({});
   const [refreshKey, setRefreshKey] = useState(0);
   const [mapQuery, setMapQuery] = useState('');
@@ -159,6 +162,8 @@ export function ModuleWorkspace({ module }: { module: ModuleKey }) {
   const [releaseVersion, setReleaseVersion] = useState('');
   const [settingsNotice, setSettingsNotice] = useState<SettingsNotice | null>(null);
   const [userActionNotice, setUserActionNotice] = useState<SettingsNotice | null>(null);
+  const passwordResetTitleId = useId();
+  const passwordResetDescriptionId = useId();
 
   useEffect(() => {
     let active = true;
@@ -432,19 +437,24 @@ export function ModuleWorkspace({ module }: { module: ModuleKey }) {
     }
   }
 
-  async function sendPasswordReset(id: string, email: string) {
-    if (!window.confirm(`Send a password reset email to ${email}? The recipient must open it to choose a new password.`)) return;
+  function requestPasswordReset(id: string, email: string) {
+    setPasswordResetError(null);
+    setUserActionNotice(null);
+    setPasswordResetTarget({ id, email });
+  }
+
+  async function confirmPasswordReset() {
+    if (!passwordResetTarget) return;
+    const { id, email } = passwordResetTarget;
     setSaving(true);
     setError(null);
-    setUserActionNotice(null);
+    setPasswordResetError(null);
     try {
       setData(await saveModuleRecord('USERS', 'send-password-reset', {}, id));
       setUserActionNotice({ kind: 'success', message: `Password reset email sent to ${email}.` });
+      setPasswordResetTarget(null);
     } catch (reason) {
-      setUserActionNotice({
-        kind: 'error',
-        message: reason instanceof Error ? reason.message : 'BRED could not send the password reset email.',
-      });
+      setPasswordResetError(reason instanceof Error ? reason.message : 'BRED could not send the password reset email.');
     } finally {
       setSaving(false);
     }
@@ -1368,7 +1378,7 @@ export function ModuleWorkspace({ module }: { module: ModuleKey }) {
                             <button
                               className="text-button"
                               type="button"
-                              onClick={() => void sendPasswordReset(row.id, displayValue(row.values.email))}
+                              onClick={() => requestPasswordReset(row.id, displayValue(row.values.email))}
                               disabled={saving}
                             >
                               Send reset
@@ -1477,6 +1487,53 @@ export function ModuleWorkspace({ module }: { module: ModuleKey }) {
           onCancel={() => setDeleteTarget(null)}
           onConfirm={() => void confirmDeleteRecord()}
         />
+      )}
+      {passwordResetTarget && (
+        <ModalDialog
+          labelledBy={passwordResetTitleId}
+          describedBy={passwordResetDescriptionId}
+          className="password-reset-confirmation-modal"
+          onClose={() => {
+            if (!saving) {
+              setPasswordResetTarget(null);
+              setPasswordResetError(null);
+            }
+          }}
+        >
+          <section className="panel password-reset-confirmation" aria-labelledby={passwordResetTitleId}>
+            <div className="password-reset-confirmation-icon" aria-hidden="true">
+              <Mail size={20} />
+            </div>
+            <div className="password-reset-confirmation-copy">
+              <h3 id={passwordResetTitleId}>Send password reset link?</h3>
+              <p id={passwordResetDescriptionId}>
+                Send a password reset email to <strong>{passwordResetTarget.email}</strong>. The recipient must open it to choose a new password.
+              </p>
+            </div>
+            {passwordResetError && <p className="form-message" role="alert">{passwordResetError}</p>}
+            <div className="module-form-actions">
+              <button
+                className="button button-secondary"
+                type="button"
+                onClick={() => {
+                  setPasswordResetTarget(null);
+                  setPasswordResetError(null);
+                }}
+                disabled={saving}
+              >
+                Cancel
+              </button>
+              <button
+                className="button button-primary"
+                type="button"
+                onClick={() => void confirmPasswordReset()}
+                disabled={saving}
+              >
+                {saving ? 'Sending…' : 'Send reset link'}
+              </button>
+            </div>
+          </section>
+        </ModalDialog>
       )}
     </section>
   );

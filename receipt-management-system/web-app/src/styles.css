@@ -1781,6 +1781,58 @@ tbody td:nth-child(3) {
   overflow: hidden;
 }
 
+.app-modal-dialog.password-reset-confirmation-modal {
+  width: min(500px, calc(100vw - 48px));
+  overflow: hidden;
+}
+
+.password-reset-confirmation {
+  display: grid;
+  grid-template-columns: 42px minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+  padding: 24px;
+}
+
+.password-reset-confirmation-icon {
+  display: grid;
+  width: 42px;
+  height: 42px;
+  place-items: center;
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, var(--surface));
+  border-radius: 50%;
+}
+
+.password-reset-confirmation-copy h3 {
+  margin: 2px 0 6px;
+  color: var(--text);
+  font-size: 18px;
+}
+
+.password-reset-confirmation-copy p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.password-reset-confirmation-copy strong {
+  color: var(--text);
+  font-weight: 650;
+}
+
+.password-reset-confirmation > .form-message,
+.password-reset-confirmation .module-form-actions {
+  grid-column: 1 / -1;
+}
+
+.password-reset-confirmation .module-form-actions {
+  gap: 10px;
+  margin-top: 4px;
+}
+
 .delete-confirmation {
   display: grid;
   grid-template-columns: 42px minmax(0, 1fr);
@@ -2012,6 +2064,10 @@ tbody td:nth-child(3) {
 
   .app-modal-dialog.delete-confirmation-modal {
     width: min(460px, calc(100vw - 28px));
+  }
+
+  .app-modal-dialog.password-reset-confirmation-modal {
+    width: min(500px, calc(100vw - 28px));
   }
 
   .app-modal-dialog.broadcast-announcement-dialog {

@@ -381,7 +381,7 @@ describe('ModuleWorkspace', () => {
     ));
   });
 
-  it('lets the Creator send a password reset email from Users', async () => {
+  it('confirms password reset with a themed dialog before sending the email', async () => {
     const usersPage: ModulePageData = {
       key: 'USERS',
       title: 'Users',
@@ -398,12 +398,27 @@ describe('ModuleWorkspace', () => {
       createAction: 'save',
     };
     loadModulePage.mockResolvedValueOnce(usersPage);
-    saveModuleRecord.mockResolvedValueOnce(usersPage);
-    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    saveModuleRecord
+      .mockRejectedValueOnce(new Error('Reset service unavailable.'))
+      .mockResolvedValueOnce(usersPage);
     render(<ModuleWorkspace module="USERS" />);
 
     await screen.findByText('Account owner');
     fireEvent.click(screen.getByRole('button', { name: 'Send reset' }));
+
+    let confirmation = await screen.findByRole('dialog');
+    expect(confirmation).toHaveTextContent('Send a password reset email to owner@example.test.');
+    expect(confirmation).toHaveTextContent('The recipient must open it to choose a new password.');
+    fireEvent.click(within(confirmation).getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(saveModuleRecord).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Send reset' }));
+    confirmation = await screen.findByRole('dialog');
+    fireEvent.click(within(confirmation).getByRole('button', { name: 'Send reset link' }));
+    expect(await within(confirmation).findByRole('alert')).toHaveTextContent('Reset service unavailable.');
+    expect(confirmation).toBeInTheDocument();
+    fireEvent.click(within(confirmation).getByRole('button', { name: 'Send reset link' }));
 
     await waitFor(() => expect(saveModuleRecord).toHaveBeenCalledWith(
       'USERS',
@@ -411,6 +426,7 @@ describe('ModuleWorkspace', () => {
       {},
       'user-1',
     ));
+    expect(saveModuleRecord).toHaveBeenCalledTimes(2);
     expect(await screen.findByText('Password reset email sent to owner@example.test.')).toBeInTheDocument();
   });
 
