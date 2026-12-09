@@ -1,5 +1,5 @@
 import {
-  Activity,
+  Bot,
   Building2,
   ChartNoAxesCombined,
   ClipboardList,
@@ -45,7 +45,7 @@ const NAV_GROUPS: readonly NavGroup[] = [
     items: [
       { id: 'DASHBOARD', label: 'Dashboard', icon: LayoutDashboard, allowed: EVERY_ROLE },
       { id: 'MESSAGES', label: 'Custom Messages', icon: MessageSquareText, allowed: EVERY_ROLE },
-      { id: 'DUCKY', label: 'Ducky', icon: Activity, allowed: EVERY_ROLE },
+      { id: 'DUCKY', label: 'Ducky', icon: Bot, allowed: EVERY_ROLE },
       { id: 'RECEIPTS', label: 'Receipts', icon: ReceiptText, allowed: EVERY_ROLE },
     ],
   },
@@ -115,7 +115,10 @@ export function Sidebar({
   return (
     <aside className="sidebar" style={{ '--sidebar-width': `${SIDEBAR_WIDTH_PX}px` } as React.CSSProperties}>
       <div className="brand-block">
-        <span className="brand-name">BRED</span>
+        <div className="brand-heading">
+          <span className="brand-name">BRED</span>
+          <span className="brand-duck" aria-hidden="true" />
+        </div>
         <span className="brand-description">
           Business Receipt Encoding
           <br />

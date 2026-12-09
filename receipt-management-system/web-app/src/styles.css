@@ -87,11 +87,30 @@ button:disabled {
 }
 
 .brand-block {
+  position: relative;
   display: flex;
   flex: 0 0 auto;
   flex-direction: column;
   gap: 5px;
   padding-bottom: 26px;
+}
+
+.brand-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.brand-duck {
+  position: absolute;
+  top: -20px;
+  right: -2px;
+  width: 86px;
+  height: 102px;
+  background: radial-gradient(ellipse at 44% 42%, var(--accent) 34%, transparent 100%);
+  opacity: 0.45;
+  -webkit-mask: url('/assets/breduck-sidebar-mask.png') center / contain no-repeat;
+  mask: url('/assets/breduck-sidebar-mask.png') center / contain no-repeat;
 }
 
 .brand-name,
@@ -234,7 +253,6 @@ button:disabled {
 
 .profile-mark img,
 .header-profile-avatar img,
-.nav-ducky-avatar img,
 .ducky-avatar img,
 .ducky-message-avatar img,
 .ducky-conversation-icon img,
@@ -257,18 +275,6 @@ button:disabled {
   font-size: 12px;
   font-weight: 700;
   background: var(--accent-soft);
-  border: 1px solid var(--line);
-  border-radius: 50%;
-}
-
-.nav-ducky-avatar {
-  display: inline-grid;
-  width: 19px;
-  height: 19px;
-  flex: 0 0 auto;
-  place-items: center;
-  overflow: hidden;
-  background: var(--surface);
   border: 1px solid var(--line);
   border-radius: 50%;
 }

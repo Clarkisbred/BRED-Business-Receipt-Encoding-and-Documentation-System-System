@@ -22,14 +22,17 @@ describe('Sidebar', () => {
     expect(sidebar).not.toBeNull();
     expect(sidebar).toHaveStyle(`--sidebar-width: ${SIDEBAR_WIDTH_PX}px`);
     expect(SIDEBAR_WIDTH_PX).toBe(252);
+    expect(container.querySelector('.brand-duck[aria-hidden="true"]')).not.toBeNull();
     expect(screen.getByRole('button', { name: 'Dashboard' })).toHaveAttribute('aria-current', 'page');
     expect(screen.getByRole('button', { name: 'Receipts' })).toBeInTheDocument();
     const duckyItem = screen.getByRole('button', { name: 'Ducky' });
-    expect(duckyItem.querySelector('svg')).not.toBeNull();
+    expect(duckyItem.querySelector('svg.lucide-bot')).not.toBeNull();
     expect(duckyItem.querySelector('img')).toBeNull();
     expect(container.querySelector('.profile-mark')).toHaveTextContent('RE');
     expect(screen.queryByRole('button', { name: 'Users' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Activity Log' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Companies' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'History' })).not.toBeInTheDocument();
 
     const financialGroup = within(screen.getByRole('navigation', { name: 'Main navigation' }))
       .getByRole('region', { name: 'FINANCIAL & OPERATIONS' });
@@ -56,5 +59,45 @@ describe('Sidebar', () => {
 
     expect(screen.getByRole('button', { name: 'Royalties' })).toHaveAttribute('aria-current', 'page');
     expect(screen.getByRole('button', { name: 'Billing & Finance' })).toBeInTheDocument();
+  });
+
+  it('shows every workspace destination to creators and restricts administration by role', () => {
+    const renderSidebar = (role: 'creator' | 'admin') => render(
+      <Sidebar
+        role={role}
+        fullName="Riley"
+        email="riley@example.test"
+        companyName="BRED Company"
+        activeModule="DASHBOARD"
+        onNavigate={vi.fn()}
+      />,
+    );
+
+    const creator = renderSidebar('creator');
+    expect(screen.getAllByRole('button').map((button) => button.textContent?.trim())).toEqual([
+      'Dashboard',
+      'Custom Messages',
+      'Ducky',
+      'Receipts',
+      'Projects',
+      'Live Project Map',
+      'Construction',
+      'Billing & Finance',
+      'Royalties',
+      'Suppliers',
+      'Reports',
+      'Users',
+      'Activity Log',
+      'Companies',
+      'History',
+      'Settings',
+    ]);
+    creator.unmount();
+
+    renderSidebar('admin');
+    expect(screen.getByRole('button', { name: 'Users' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Activity Log' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Companies' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'History' })).not.toBeInTheDocument();
   });
 });

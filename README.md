@@ -77,6 +77,7 @@ BRED is designed for company-based workflows and provides role-aware screens, sh
 - **Creator tools** – Access cross-company administration and message history where authorized.
 - **Activity logs** – Review system and record activity.
 - **Bug reporting** – Submit bug reports with descriptions and optional images.
+- **Complete workspace navigation** – All roles can access Dashboard, Custom Messages, Ducky, Receipts, Projects, Live Project Map, Construction, Billing & Finance, Royalties, Suppliers, Reports, and Settings. Creator and Administrator roles also have Users and Activity Log; Companies and History are Creator-only.
 
 ### Assistant and Import Tools
 - **Ducky assistant** – Use an in-app assistant for workspace questions and document support.

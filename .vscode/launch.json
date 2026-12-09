@@ -1,0 +1,14 @@
+{
+    "version": "0.2.0",
+    "configurations": [
+        {
+            "type": "java",
+            "name": "BRED: Run Main",
+            "request": "launch",
+            "mainClass": "com.bred.rms.Main",
+            "projectName": "bred",
+            "cwd": "${workspaceFolder}/receipt-management-system",
+            "preLaunchTask": "BRED: Compile"
+        }
+    ]
+}

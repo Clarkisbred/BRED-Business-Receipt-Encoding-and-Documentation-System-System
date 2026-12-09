@@ -1,0 +1,23 @@
+{
+    "version": "2.0.0",
+    "tasks": [
+        {
+            "label": "BRED: Compile",
+            "type": "process",
+            "command": "C:\\apache-maven\\bin\\mvn.cmd",
+            "args": [
+                "-q",
+                "-Dfrontend.skip=true",
+                "compile"
+            ],
+            "options": {
+                "cwd": "${workspaceFolder}/receipt-management-system",
+                "env": {
+                    "JAVA_HOME": "C:\\Users\\BreDuck\\.vscode\\extensions\\redhat.java-1.59.0-win32-x64\\jre\\25.0.5.1-win32-x86_64"
+                }
+            },
+            "problemMatcher": "$javac",
+            "group": "build"
+        }
+    ]
+}
