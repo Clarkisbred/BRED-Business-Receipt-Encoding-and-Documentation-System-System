@@ -381,7 +381,7 @@ describe('ModuleWorkspace', () => {
     ));
   });
 
-  it('lets the Creator send a password reset email from Users', async () => {
+  it('confirms password reset with a themed dialog before sending the email', async () => {
     const usersPage: ModulePageData = {
       key: 'USERS',
       title: 'Users',
@@ -399,11 +399,21 @@ describe('ModuleWorkspace', () => {
     };
     loadModulePage.mockResolvedValueOnce(usersPage);
     saveModuleRecord.mockResolvedValueOnce(usersPage);
-    vi.spyOn(window, 'confirm').mockReturnValue(true);
     render(<ModuleWorkspace module="USERS" />);
 
     await screen.findByText('Account owner');
     fireEvent.click(screen.getByRole('button', { name: 'Send reset' }));
+
+    let confirmation = await screen.findByRole('dialog');
+    expect(confirmation).toHaveTextContent('Send a password reset email to owner@example.test.');
+    expect(confirmation).toHaveTextContent('The recipient must open it to choose a new password.');
+    fireEvent.click(within(confirmation).getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(saveModuleRecord).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Send reset' }));
+    confirmation = await screen.findByRole('dialog');
+    fireEvent.click(within(confirmation).getByRole('button', { name: 'Send reset link' }));
 
     await waitFor(() => expect(saveModuleRecord).toHaveBeenCalledWith(
       'USERS',
