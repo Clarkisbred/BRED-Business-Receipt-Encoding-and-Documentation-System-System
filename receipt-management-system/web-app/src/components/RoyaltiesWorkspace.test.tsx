@@ -149,7 +149,7 @@ describe('RoyaltiesWorkspace', () => {
       .getByText('Client distribution will appear after royalty amounts are saved.')).toBeInTheDocument();
   });
 
-  it('previews the reference calculation and saves a standalone pending royalty record', async () => {
+  it('defaults contract deductions and saves their rates with the royalty record', async () => {
     const onAction = vi.fn().mockResolvedValue(page);
     const nativeConfirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
     render(<RoyaltiesWorkspace page={page} saving={false} onAction={onAction} />);
@@ -158,27 +158,31 @@ describe('RoyaltiesWorkspace', () => {
     expect(screen.getByText('Basic Information')).toBeInTheDocument();
     expect(screen.getByText('Advanced Settings')).toBeInTheDocument();
     expect(screen.getByText('Advanced Settings').closest('details')).not.toHaveAttribute('open');
-    expect(screen.getByRole('spinbutton', { name: /5% Withheld/ })).toHaveValue(null);
-    expect(screen.getByRole('spinbutton', { name: /EWT rate/ })).toHaveValue(null);
-    expect(screen.getByRole('spinbutton', { name: /Retention rate/ })).toHaveValue(null);
+    expect(screen.getByRole('spinbutton', { name: /5% Withheld/ })).toHaveValue(5);
+    expect(screen.getByRole('spinbutton', { name: /EWT rate/ })).toHaveValue(2);
+    expect(screen.getByRole('spinbutton', { name: /Retention rate/ })).toHaveValue(5);
+    expect(screen.getByRole('checkbox', { name: 'Auto-calculate billing amount' })).toBeChecked();
     expect(screen.getByLabelText('Royalty Rate (%)')).toHaveValue(3);
     expect(screen.getByLabelText('Withheld Rate (%)')).toHaveValue(2);
 
     fireEvent.change(screen.getByLabelText('Client Name *'), { target: { value: 'John' } });
-    fireEvent.change(screen.getByLabelText('Billing Amount (PHP) *'), { target: { value: '254549.21' } });
-    expect(screen.getByLabelText('Billing Amount (PHP) *')).toHaveValue('254,549.21');
+    fireEvent.change(screen.getByLabelText('Contract Amount (PHP)'), { target: { value: '112000' } });
+    expect(screen.getByLabelText('Billing Amount (PHP) *')).toHaveValue('99,400.00');
     expect(screen.getByLabelText('Project Name')).toHaveValue('No project selected');
     fireEvent.click(screen.getByText('Advanced Settings'));
     fireEvent.change(screen.getByLabelText('Billing VAT treatment *'), { target: { value: 'NON_VAT' } });
 
-    expect(screen.getByText('− ₱7,636.48')).toBeInTheDocument();
-    expect(screen.getByText('− ₱5,090.98')).toBeInTheDocument();
-    expect(screen.getAllByText('₱241,821.75')).toHaveLength(2);
+    expect(screen.getByText('− ₱2,982.00')).toBeInTheDocument();
+    expect(screen.getByText('− ₱1,988.00')).toBeInTheDocument();
+    expect(screen.getByText('5% Withheld Amount').parentElement).toHaveTextContent('₱5,000.00');
+    expect(screen.getByText('EWT Amount').parentElement).toHaveTextContent('₱2,000.00');
+    expect(screen.getByText('Retention Amount').parentElement).toHaveTextContent('₱5,600.00');
+    expect(screen.getAllByText('₱94,430.00')).toHaveLength(2);
     fireEvent.click(screen.getByRole('button', { name: 'Save royalty record' }));
 
     expect(nativeConfirm).not.toHaveBeenCalled();
     expect(screen.getByRole('dialog', { name: 'Confirm royalty record' })).toBeInTheDocument();
-    expect(screen.getByText('₱12,727.46')).toBeInTheDocument();
+    expect(screen.getByText('₱17,570.00')).toBeInTheDocument();
     expect(screen.getByText('Confirm and save')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Confirm and save' }));
 
@@ -186,17 +190,52 @@ describe('RoyaltiesWorkspace', () => {
       'save-royalty',
       expect.objectContaining({
         client_name: 'John',
-        billing_amount: '254549.21',
+        contract_amount: '112000',
+        billing_amount: '99400.00',
         vat_treatment: 'NON_VAT',
         royalty_rate: '3',
         withholding_rate: '2',
-        additional_withholding_rate: '',
-        ewt_rate: '',
-        retention_rate: '',
+        additional_withholding_rate: '5',
+        ewt_rate: '2',
+        retention_rate: '5',
         idempotency_key: expect.any(String),
       }),
       undefined,
     ));
+  });
+
+  it('recalculates contract-based deductions on amount changes without resetting edited rates', () => {
+    render(<RoyaltiesWorkspace page={page} saving={false} onAction={vi.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: 'New royalty record' }));
+    fireEvent.change(screen.getByLabelText('Contract Amount (PHP)'), { target: { value: '1120' } });
+    expect(screen.getByLabelText('Billing Amount (PHP) *')).toHaveValue('994.00');
+    fireEvent.click(screen.getByText('Advanced Settings'));
+    fireEvent.change(screen.getByLabelText('Billing VAT treatment *'), { target: { value: 'NON_VAT' } });
+
+    expect(screen.getByText('5% Withheld Amount').parentElement).toHaveTextContent('₱50.00');
+    expect(screen.getByText('EWT Amount').parentElement).toHaveTextContent('₱20.00');
+    expect(screen.getByText('Retention Amount').parentElement).toHaveTextContent('₱56.00');
+
+    fireEvent.change(screen.getByRole('spinbutton', { name: /5% Withheld/ }), { target: { value: '4' } });
+    fireEvent.change(screen.getByRole('spinbutton', { name: /EWT rate/ }), { target: { value: '1.5' } });
+    fireEvent.change(screen.getByRole('spinbutton', { name: /Retention rate/ }), { target: { value: '3' } });
+    fireEvent.change(screen.getByLabelText('Contract Amount (PHP)'), { target: { value: '2240' } });
+
+    expect(screen.getByRole('spinbutton', { name: /5% Withheld/ })).toHaveValue(4);
+    expect(screen.getByRole('spinbutton', { name: /EWT rate/ })).toHaveValue(1.5);
+    expect(screen.getByRole('spinbutton', { name: /Retention rate/ })).toHaveValue(3);
+    expect(screen.getByText('5% Withheld Amount').parentElement).toHaveTextContent('₱80.00');
+    expect(screen.getByText('EWT Amount').parentElement).toHaveTextContent('₱30.00');
+    expect(screen.getByText('Retention Amount').parentElement).toHaveTextContent('₱67.20');
+    expect(screen.getByLabelText('Billing Amount (PHP) *')).toHaveValue('2,062.80');
+
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Auto-calculate billing amount' }));
+    fireEvent.change(screen.getByLabelText('Billing Amount (PHP) *'), { target: { value: '2000' } });
+    fireEvent.change(screen.getByLabelText('Contract Amount (PHP)'), { target: { value: '1120' } });
+    expect(screen.getByLabelText('Billing Amount (PHP) *')).toHaveValue('2,000');
+    expect(screen.getByText('5% Withheld Amount').parentElement).toHaveTextContent('₱40.00');
+    expect(screen.getByText('EWT Amount').parentElement).toHaveTextContent('₱15.00');
+    expect(screen.getByText('Retention Amount').parentElement).toHaveTextContent('₱33.60');
   });
 
   it('lets the user return from the themed confirmation without saving', () => {
@@ -206,6 +245,7 @@ describe('RoyaltiesWorkspace', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'New royalty record' }));
     fireEvent.change(screen.getByLabelText('Client Name *'), { target: { value: 'John' } });
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Auto-calculate billing amount' }));
     fireEvent.change(screen.getByLabelText('Billing Amount (PHP) *'), { target: { value: '1000' } });
     fireEvent.change(screen.getByRole('spinbutton', { name: /EWT rate/ }), { target: { value: '1' } });
     fireEvent.click(screen.getByText('Advanced Settings'));
@@ -235,12 +275,15 @@ describe('RoyaltiesWorkspace', () => {
     expect(screen.getByLabelText('Client Name *')).toHaveValue('John');
     fireEvent.change(screen.getByLabelText('Supplier selection'), { target: { value: 'supplier-1' } });
     expect(screen.getByLabelText('Supplier tax classification')).toHaveValue('NON VAT');
+    fireEvent.change(screen.getByLabelText('Contract Amount (PHP)'), { target: { value: '1200000' } });
+    expect(screen.getByLabelText('Contract linking')).toHaveValue('No linked contract');
   });
 
   it('opens Advanced Settings and asks for VAT treatment instead of assuming it', () => {
     render(<RoyaltiesWorkspace page={page} saving={false} onAction={vi.fn()} />);
     fireEvent.click(screen.getByRole('button', { name: 'New royalty record' }));
     fireEvent.change(screen.getByLabelText('Client Name *'), { target: { value: 'John' } });
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Auto-calculate billing amount' }));
     fireEvent.change(screen.getByLabelText('Billing Amount (PHP) *'), { target: { value: '1000' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save royalty record' }));
 

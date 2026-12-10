@@ -78,6 +78,10 @@ const EMPTY_CONFIG: ConfigValues = {
   deduction_confirmation_threshold: '10000',
 };
 
+const DEFAULT_ADDITIONAL_WITHHOLDING_RATE = '5';
+const DEFAULT_EWT_RATE = '2';
+const DEFAULT_RETENTION_RATE = '5';
+
 const BASIS_OPTIONS = [
   { value: 'VAT_EXCLUSIVE', label: 'VAT-exclusive amount' },
   { value: 'BILLING_AMOUNT', label: 'Billing amount' },
@@ -117,12 +121,41 @@ function percentage(base: Decimal, rate: unknown): Decimal | null {
   return base.mul(parsedRate).div(100).toDecimalPlaces(2, Decimal.ROUND_HALF_UP);
 }
 
+function contractDeductions(values: RecordValues): {
+  additional: Decimal;
+  ewt: Decimal;
+  retention: Decimal;
+} | null {
+  const contractAmount = decimal(values.contract_amount) ?? new Decimal(0);
+  const additional = values.additional_withholding_rate.trim()
+    ? percentage(contractAmount.div('1.12'), values.additional_withholding_rate)
+    : new Decimal(0);
+  const ewt = values.ewt_rate.trim()
+    ? percentage(contractAmount.div('1.12'), values.ewt_rate)
+    : new Decimal(0);
+  const retention = values.retention_rate.trim()
+    ? percentage(contractAmount, values.retention_rate)
+    : new Decimal(0);
+  if (!additional || !ewt || !retention) return null;
+  return { additional, ewt, retention };
+}
+
+function autoCalculatedBillingAmount(values: RecordValues): string {
+  const contractAmount = decimal(values.contract_amount);
+  const deductions = contractDeductions(values);
+  if (!contractAmount || !deductions) return '';
+  return contractAmount.minus(deductions.additional).minus(deductions.ewt).minus(deductions.retention)
+    .toFixed(2, Decimal.ROUND_HALF_UP);
+}
+
 function calculate(values: RecordValues): Preview | null {
   const billing = decimal(values.billing_amount);
+  const contractBased = contractDeductions(values);
   const vatRate = decimal(values.vat_rate);
   const declaredVat = decimal(values.vat_amount) ?? new Decimal(0);
   const treatment = values.vat_treatment;
   if (!billing || !treatment || (treatment === 'VAT_INCLUSIVE' && !vatRate)) return null;
+  if (!contractBased) return null;
   let gross = billing;
   let vat = new Decimal(0);
   let vatExclusive = billing;
@@ -137,17 +170,10 @@ function calculate(values: RecordValues): Preview | null {
   const selectedBase = (basis: string) => basis === 'BILLING_AMOUNT' ? billing : vatExclusive;
   const royalty = percentage(selectedBase(values.royalty_basis), values.royalty_rate);
   const withholding = percentage(selectedBase(values.withholding_basis), values.withholding_rate);
-  const additional = values.additional_withholding_rate.trim()
-    ? percentage(selectedBase(values.additional_withholding_basis), values.additional_withholding_rate)
-    : new Decimal(0);
-  const ewt = values.ewt_rate.trim()
-    ? percentage(selectedBase(values.ewt_basis), values.ewt_rate)
-    : new Decimal(0);
-  const retention = values.retention_rate.trim()
-    ? percentage(selectedBase(values.retention_basis), values.retention_rate)
-    : new Decimal(0);
+  const { additional, ewt, retention } = contractBased;
   if (!royalty || !withholding || !additional || !ewt || !retention) return null;
   const deductions = royalty.plus(withholding).plus(additional).plus(ewt).plus(retention);
+  const billingDeductions = royalty.plus(withholding);
   return {
     gross,
     vat,
@@ -158,8 +184,8 @@ function calculate(values: RecordValues): Preview | null {
     ewt,
     retention,
     deductions,
-    initialNet: gross.minus(deductions),
-    valid: deductions.lte(gross),
+    initialNet: gross.minus(billingDeductions),
+    valid: billingDeductions.lte(gross),
   };
 }
 
@@ -211,11 +237,11 @@ function recordValues(row: ModuleRecord | null, config: ConfigValues): RecordVal
       royalty_basis: config.default_royalty_basis,
       withholding_rate: config.default_withholding_rate,
       withholding_basis: config.default_withholding_basis,
-      additional_withholding_rate: config.default_additional_withholding_rate,
+      additional_withholding_rate: DEFAULT_ADDITIONAL_WITHHOLDING_RATE,
       additional_withholding_basis: config.default_additional_withholding_basis,
-      ewt_rate: config.default_ewt_rate,
+      ewt_rate: DEFAULT_EWT_RATE,
       ewt_basis: config.default_ewt_basis,
-      retention_rate: config.default_retention_rate,
+      retention_rate: DEFAULT_RETENTION_RATE,
       retention_basis: config.default_retention_basis,
       remarks: '',
     };
@@ -275,6 +301,7 @@ export function RoyaltiesWorkspace({ page, saving, onAction }: RoyaltiesWorkspac
   const [selectedId, setSelectedId] = useState('');
   const [recordRequestKey, setRecordRequestKey] = useState(() => requestKey());
   const [formValues, setFormValues] = useState<RecordValues>(() => recordValues(null, config));
+  const [autoBillingAmount, setAutoBillingAmount] = useState(true);
   const [configForm, setConfigForm] = useState<ConfigValues>(config);
   const [returnValues, setReturnValues] = useState<ReturnValues>({
     amount: '',
@@ -355,6 +382,7 @@ export function RoyaltiesWorkspace({ page, saving, onAction }: RoyaltiesWorkspac
 
   function beginCreate() {
     setEditing(null);
+    setAutoBillingAmount(true);
     setAdvancedSettingsOpen(false);
     setRecordRequestKey(requestKey());
     setFormValues(recordValues(null, config));
@@ -365,6 +393,7 @@ export function RoyaltiesWorkspace({ page, saving, onAction }: RoyaltiesWorkspac
 
   function beginEdit(row: ModuleRecord) {
     setEditing(row);
+    setAutoBillingAmount(false);
     setAdvancedSettingsOpen(false);
     setRecordRequestKey('');
     setFormValues(recordValues(row, config));
@@ -382,7 +411,24 @@ export function RoyaltiesWorkspace({ page, saving, onAction }: RoyaltiesWorkspac
   }
 
   function updateForm(key: string, value: string) {
-    setFormValues((current) => ({ ...current, [key]: value }));
+    setFormValues((current) => {
+      const updated = { ...current, [key]: value };
+      if (key === 'contract_amount' && current.contract_id) {
+        updated.contract_id = '';
+        updated.contract_name = '';
+      }
+      if (autoBillingAmount && ['contract_amount', 'additional_withholding_rate', 'ewt_rate', 'retention_rate'].includes(key)) {
+        updated.billing_amount = autoCalculatedBillingAmount(updated);
+      }
+      return updated;
+    });
+  }
+
+  function changeBillingAmountMode(enabled: boolean) {
+    setAutoBillingAmount(enabled);
+    if (enabled) {
+      setFormValues((current) => ({ ...current, billing_amount: autoCalculatedBillingAmount(current) }));
+    }
   }
 
   function chooseSupplier(id: string) {
@@ -402,14 +448,18 @@ export function RoyaltiesWorkspace({ page, saving, onAction }: RoyaltiesWorkspac
 
   function chooseContract(id: string) {
     const contract = contracts.find((item) => text(item.id) === id);
-    setFormValues((current) => ({
-      ...current,
-      contract_id: id,
-      contract_name: text(contract?.contract_name, current.contract_name),
-      contract_amount: text(contract?.contract_amount, current.contract_amount),
-      project_id: text(contract?.project_id, current.project_id),
-      client_name: text(contract?.client_name, current.client_name),
-    }));
+    setFormValues((current) => {
+      const updated = {
+        ...current,
+        contract_id: id,
+        contract_name: text(contract?.contract_name, current.contract_name),
+        contract_amount: text(contract?.contract_amount, current.contract_amount),
+        project_id: text(contract?.project_id, current.project_id),
+        client_name: text(contract?.client_name, current.client_name),
+      };
+      if (autoBillingAmount) updated.billing_amount = autoCalculatedBillingAmount(updated);
+      return updated;
+    });
   }
 
   function chooseProject(id: string) {
@@ -439,7 +489,7 @@ export function RoyaltiesWorkspace({ page, saving, onAction }: RoyaltiesWorkspac
       return 'Enter valid non-negative amounts and percentages to preview the calculation.';
     }
     if (!preview.valid) {
-      return 'Total deductions cannot exceed the gross billing amount.';
+      return 'Royalty and withholding cannot exceed the gross billing amount.';
     }
     if (editing && (royaltyStatus(editing) === 'completed'
       || (decimal(editing.values.returned_amount) ?? new Decimal(0)).gt(0))) {
@@ -450,9 +500,11 @@ export function RoyaltiesWorkspace({ page, saving, onAction }: RoyaltiesWorkspac
 
   function hasSignificantDeductions(): boolean {
     if (!preview) return false;
-    const optionalDeduction = preview.additional.plus(preview.ewt).plus(preview.retention).gt(0);
+    const customizedContractRates = formValues.additional_withholding_rate !== DEFAULT_ADDITIONAL_WITHHOLDING_RATE
+      || formValues.ewt_rate !== DEFAULT_EWT_RATE
+      || formValues.retention_rate !== DEFAULT_RETENTION_RATE;
     const threshold = decimal(config.deduction_confirmation_threshold) ?? new Decimal(10000);
-    return optionalDeduction || preview.deductions.gte(threshold)
+    return customizedContractRates || preview.deductions.gte(threshold)
       || formValues.royalty_rate !== config.default_royalty_rate
       || formValues.withholding_rate !== config.default_withholding_rate;
   }
@@ -823,7 +875,10 @@ export function RoyaltiesWorkspace({ page, saving, onAction }: RoyaltiesWorkspac
                 </label>
                 <label className="module-field">
                   <span>Billing Amount (PHP) <strong aria-hidden="true">*</strong></span>
-                  <MoneyInput required value={formValues.billing_amount} onChange={(value) => updateForm('billing_amount', value)} disabled={saving} />
+                  <MoneyInput required value={formValues.billing_amount} onChange={(value) => updateForm('billing_amount', value)} disabled={saving || autoBillingAmount} />
+                </label>
+                <label className="module-field">
+                  <span><input type="checkbox" aria-label="Auto-calculate billing amount" checked={autoBillingAmount} onChange={(event) => changeBillingAmountMode(event.target.checked)} disabled={saving} /> Auto-calculate billing amount</span>
                 </label>
                 <label className="module-field">
                   <span>5% Withheld (%) <small>Optional</small></span>
@@ -852,7 +907,7 @@ export function RoyaltiesWorkspace({ page, saving, onAction }: RoyaltiesWorkspac
                   <OutputAmount label="Retention Amount" value={preview?.retention} />
                   <OutputAmount label="Withheld Amount" value={preview?.withholding} />
                   <OutputAmount label="Net Billing" value={preview?.initialNet} emphasized />
-                  {preview && !preview.valid && <p role="alert">Deductions exceed gross billing. Adjust rates before saving.</p>}
+                  {preview && !preview.valid && <p role="alert">Royalty and withholding exceed gross billing. Adjust rates before saving.</p>}
                 </div>
               </section>
               <details
@@ -931,11 +986,11 @@ export function RoyaltiesWorkspace({ page, saving, onAction }: RoyaltiesWorkspac
                   <div><span>Royalty</span><strong>− {money(preview.royalty)}</strong></div>
                   <div><span>Standard withholding</span><strong>− {money(preview.withholding)}</strong></div>
                   {(preview.additional.gt(0) || preview.ewt.gt(0) || preview.retention.gt(0)) && (
-                    <div><span>Optional deductions</span><strong>− {money(preview.additional.plus(preview.ewt).plus(preview.retention))}</strong></div>
+                    <div><span>Contract-based deductions</span><strong>− {money(preview.additional.plus(preview.ewt).plus(preview.retention))}</strong></div>
                   )}
                   <div className="royalties-preview-total"><span>Net billing</span><strong>{money(preview.initialNet)}</strong></div>
                 </div>
-              ) : <p className="royalties-muted royalties-wide">Enter the billing amount and required rates to preview the saved calculation.</p>}
+              ) : <p className="royalties-muted royalties-wide">Enter a contract amount for automatic billing, or switch to manual billing, and choose the billing VAT treatment to preview the calculation.</p>}
               </details>
               {error && <p className="module-form-error royalties-wide" role="alert">{error}</p>}
               <div className="module-form-actions royalties-wide">

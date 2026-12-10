@@ -110,8 +110,8 @@ The repository does not contain the original MSI or its original build inputs. T
 no longer available and its cached MSI could not be located. A repeatable Java 25 jpackage build script is provided
 below; it preserves the required update identity supplied for future MSI builds:
 `7B6F2C1E-4A8D-4F3B-9C1A-5E2D8F0A1B34`; the handoff rejects packages whose MSI metadata does not match it or include
-the installed version in the MSI Upgrade table. The installed package version (1.0.5) also differs from this source
-tree's Maven version (`3.4.0`). Upgrade compatibility is not verified until an actual MSI is inspected and
+the installed version in the MSI Upgrade table. the installed package version (1.0.5) also differs from this source
+tree's Maven version (`3.5.0`). Upgrade compatibility is not verified until an actual MSI is inspected and
 tested against the existing installation in an isolated environment.
 
 ### Build a Windows MSI
@@ -120,29 +120,29 @@ Run this from the `receipt-management-system` project directory on Windows with 
 Toolset 3 (`candle.exe` and `light.exe`) available. The script runs `mvn -DskipTests package`, validates the shaded
 JAR's entry point and bundled libraries, builds a jpackage app image, and checks that its launcher and Java runtime
 are present before creating an MSI. The requested MSI version must exactly match the Maven version in `pom.xml`;
-the current source version is `3.4.0`.
+the current source version is `3.5.0`.
 
 Validate the build inputs and arguments without generating an MSI:
 
 ```powershell
-.\scripts\build-windows-msi.ps1 -Version 3.4.0 -ValidateOnly
+.\scripts\build-windows-msi.ps1 -Version 3.5.0 -ValidateOnly
 ```
 
 The eventual command to build a versioned MSI is:
 
 ```powershell
-.\scripts\build-windows-msi.ps1 -Version 3.4.0
+.\scripts\build-windows-msi.ps1 -Version 3.5.0
 ```
 
 The version must have three numeric components, each from 0 through 65535. The output is
-`target\installers\BRED-Setup-3.4.0.msi`. Existing output is not overwritten unless `-Force` is explicitly supplied.
+`target\installers\BRED-Setup-3.5.0.msi`. Existing output is not overwritten unless `-Force` is explicitly supplied.
 The MSI remains per-machine (the script does not use `--win-per-user-install`) and includes the required UpgradeCode.
 It offers a directory chooser; to target the existing installation, the user must select `D:\BRED`. The build script
 does not install the package, and the directory selection or shared UpgradeCode alone does not establish upgrade
 compatibility.
 
-The current checkout is not yet MSI-build-ready: the version-matched `BRED-Terms-3.4.0.md` and
-`BRED-Terms-3.4.0.rtf` files are absent, and WiX Toolset 3 is not installed. Supply approved installer terms and install
+The current checkout is not yet MSI-build-ready: the version-matched `BRED-Terms-3.5.0.md` and
+`BRED-Terms-3.5.0.rtf` files are absent, and WiX Toolset 3 is not installed. Supply approved installer terms and install
 the required WiX tools before running the preflight or creating an MSI. Do not publish until the existing-install
 upgrade test below passes in an isolated Windows environment.
 
