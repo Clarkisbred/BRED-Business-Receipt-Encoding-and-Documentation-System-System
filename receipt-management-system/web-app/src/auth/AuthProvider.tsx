@@ -23,6 +23,7 @@ interface AuthContextValue {
   configurationError: string | null;
   signIn: (email: string, password: string) => Promise<void>;
   signOut: () => Promise<void>;
+  updateAccountName: (fullName: string) => Promise<void>;
   clearMessage: () => void;
 }
 
@@ -155,11 +156,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setStatus('signed-out');
   }, []);
 
+  const updateAccountName = useCallback(async (fullName: string) => {
+    const response = await desktopRequest<SessionResponse>('/api/v1/account', {
+      method: 'PUT',
+      body: { fullName },
+    });
+    setProfile(validateProfile(response.user));
+  }, []);
+
   const clearMessage = useCallback(() => setMessage(null), []);
 
   return (
     <AuthContext.Provider
-      value={{ status, profile, message, configurationError, signIn, signOut, clearMessage }}
+      value={{ status, profile, message, configurationError, signIn, signOut, updateAccountName, clearMessage }}
     >
       {children}
     </AuthContext.Provider>

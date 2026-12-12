@@ -212,15 +212,33 @@ button:disabled {
 
 .sidebar-profile {
   display: flex;
+  width: 100%;
   flex: 0 0 auto;
   align-items: center;
   gap: 9px;
   min-width: 0;
-  margin-top: 14px;
   padding: 10px 8px;
+  color: var(--text);
+  text-align: left;
   background: var(--surface-muted);
   border: 1px solid var(--line);
   border-radius: 10px;
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+
+.sidebar-account {
+  flex: 0 0 auto;
+  margin-top: 14px;
+}
+
+.sidebar-account .nav-group-title {
+  margin-bottom: 5px;
+}
+
+.sidebar-profile:hover {
+  background: var(--surface);
+  border-color: var(--accent);
 }
 
 .profile-mark {
@@ -339,6 +357,23 @@ button:disabled {
   display: flex;
   align-items: center;
   gap: 10px;
+}
+
+.header-account-profile {
+  display: flex;
+  min-height: 44px;
+  align-items: center;
+  gap: 10px;
+  padding: 0 4px;
+  color: var(--text);
+  background: transparent;
+  border: 0;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.header-account-profile:hover {
+  background: var(--surface-muted);
 }
 
 .header-user {
@@ -1279,6 +1314,12 @@ tbody td:nth-child(3) {
   accent-color: var(--accent);
 }
 
+.royalties-auto-calculate > span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
 .module-field textarea {
   resize: vertical;
 }
@@ -1790,6 +1831,52 @@ tbody td:nth-child(3) {
 .app-modal-dialog.password-reset-confirmation-modal {
   width: min(500px, calc(100vw - 48px));
   overflow: hidden;
+}
+
+.app-modal-dialog.account-dialog-container {
+  width: min(540px, calc(100vw - 48px));
+}
+
+.account-form {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.account-details {
+  display: grid;
+  grid-column: 1 / -1;
+  gap: 0;
+  margin: 0;
+  border-top: 1px solid var(--line);
+}
+
+.account-details > div {
+  display: grid;
+  grid-template-columns: 100px minmax(0, 1fr);
+  gap: 12px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.account-details dt {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.account-details dd {
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+  color: var(--text);
+  font-size: 13px;
+}
+
+.account-form .form-message,
+.account-form-actions {
+  grid-column: 1 / -1;
+}
+
+.account-form-actions {
+  gap: 10px;
 }
 
 .password-reset-confirmation {
@@ -3951,7 +4038,7 @@ tbody td:nth-child(3) {
     font-size: 12px;
   }
 
-  .sidebar-profile {
+  .sidebar-account {
     display: none;
   }
 

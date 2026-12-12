@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { Login } from './components/Login';
+import { AccountDialog } from './components/AccountDialog';
 import { Sidebar, SIDEBAR_WIDTH_PX, visibleNavigation } from './components/Sidebar';
 import { ProfileAvatar } from './components/IdentityAvatar';
 import { useAuth } from './auth/AuthProvider';
@@ -65,9 +66,10 @@ function LoadingScreen() {
 }
 
 export function App() {
-  const { status, profile, signOut } = useAuth();
+  const { status, profile, signOut, updateAccountName } = useAuth();
   const [activeModule, setActiveModule] = useState<ModuleKey>('DASHBOARD');
   const [duckyVisited, setDuckyVisited] = useState(false);
+  const [accountDialogOpen, setAccountDialogOpen] = useState(false);
 
   useEffect(() => {
     if (activeModule === 'DUCKY') setDuckyVisited(true);
@@ -131,6 +133,7 @@ export function App() {
         companyName={profile.companyName}
         activeModule={activeModule}
         onNavigate={navigateTo}
+        onAccountClick={() => setAccountDialogOpen(true)}
       />
       <div className="workspace">
         <header className="workspace-header">
@@ -139,8 +142,15 @@ export function App() {
             <h1>{moduleTitle[activeModule]}</h1>
           </div>
           <div className="header-account">
-            <ProfileAvatar className="header-profile-avatar" name={profile.fullName} email={profile.email} />
-            <span className="header-user">{profile.fullName}</span>
+            <button
+              className="header-account-profile"
+              type="button"
+              aria-label={`Account details for ${profile.fullName || 'BRED user'}`}
+              onClick={() => setAccountDialogOpen(true)}
+            >
+              <ProfileAvatar className="header-profile-avatar" name={profile.fullName} email={profile.email} />
+              <span className="header-user">{profile.fullName}</span>
+            </button>
             <span className="role-pill">{profile.role}</span>
             <button className="button button-quiet" type="button" onClick={() => void signOut()}>
               Sign out
@@ -181,6 +191,17 @@ export function App() {
       <Suspense fallback={null}>
         <BroadcastAnnouncement userId={profile.id} />
       </Suspense>
+      {accountDialogOpen && (
+        <AccountDialog
+          profile={profile}
+          onClose={() => setAccountDialogOpen(false)}
+          onConfirm={async (fullName) => {
+            await updateAccountName(fullName);
+            setAccountDialogOpen(false);
+            toast.success('Account name updated.');
+          }}
+        />
+      )}
     </div>
   );
 }

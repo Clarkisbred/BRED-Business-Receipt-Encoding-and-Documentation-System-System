@@ -14,6 +14,9 @@ interface LocalApiBackend {
     User login(String email, char[] password) throws AuthException;
     User current();
     default User restoreSession() throws AuthException { return current(); }
+    default User updateAccountName(String fullName) throws AuthException {
+        throw new AuthException("Account details cannot be changed.");
+    }
     void logout();
     default List<Company> availableCompanies() {
         throw new UnsupportedOperationException("Company applications are unavailable.");

@@ -247,6 +247,24 @@ public final class LocalDatabase {
                 });
             }
 
+            @Override public void updateOwnFullName(String fullName) {
+                User signedIn = who.get();
+                if (signedIn == null) throw new RepositoryException("Sign in to update your account name.", false);
+                write(s -> {
+                    for (int i = 0; i < s.accounts.size(); i++) {
+                        Account account = s.accounts.get(i);
+                        User old = account.user();
+                        if (!old.id().equals(signedIn.id())) continue;
+                        User updated = new User(old.id(), fullName.trim(), old.email(), old.role(), old.active(),
+                                old.accountStatus(), old.createdAt(), old.companyName(), old.companyId());
+                        s.accounts.set(i, new Account(updated, account.salt(), account.hash()));
+                        log(s, "account.name.update", "Profile name updated");
+                        return null;
+                    }
+                    throw new RepositoryException("That user no longer exists.", false);
+                });
+            }
+
             @Override public void delete(UUID id) {
                 write(s -> {
                     if (who.get() != null && who.get().id().equals(id)) {

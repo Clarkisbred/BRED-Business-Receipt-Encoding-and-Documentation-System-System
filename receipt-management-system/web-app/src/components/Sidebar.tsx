@@ -99,6 +99,7 @@ interface SidebarProps {
   companyName: string;
   activeModule: ModuleKey;
   onNavigate: (module: ModuleKey) => void;
+  onAccountClick: () => void;
 }
 
 export function Sidebar({
@@ -108,6 +109,7 @@ export function Sidebar({
   companyName,
   activeModule,
   onNavigate,
+  onAccountClick,
 }: SidebarProps) {
   const groups = visibleNavigation(role);
   const companyLabel = companyName || (role === 'creator' ? 'All companies' : 'BRED workspace');
@@ -149,14 +151,22 @@ export function Sidebar({
         ))}
       </nav>
 
-      <div className="sidebar-profile">
-        <ProfileAvatar className="profile-mark" name={fullName} email={email} />
-        <div className="profile-copy">
-          <strong title={fullName}>{fullName || 'BRED user'}</strong>
-          <span title={companyLabel}>{companyLabel}</span>
-        </div>
-        <Cloud className="profile-cloud" aria-label="Connected to Cloud Database" size={16} />
-      </div>
+      <section className="sidebar-account" aria-labelledby="sidebar-account-title">
+        <h2 className="nav-group-title" id="sidebar-account-title">ACCOUNT</h2>
+        <button
+          className="sidebar-profile"
+          type="button"
+          aria-label={`Account details for ${fullName || 'BRED user'}`}
+          onClick={onAccountClick}
+        >
+          <ProfileAvatar className="profile-mark" name={fullName} email={email} />
+          <span className="profile-copy">
+            <strong title={fullName}>{fullName || 'BRED user'}</strong>
+            <span title={companyLabel}>{companyLabel}</span>
+          </span>
+          <Cloud className="profile-cloud" aria-label="Connected to Cloud Database" size={16} />
+        </button>
+      </section>
     </aside>
   );
 }

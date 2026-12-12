@@ -1,5 +1,6 @@
 package com.bred.rms.api;
 
+import com.bred.rms.config.AppContext;
 import com.bred.rms.models.AccountStatus;
 import com.bred.rms.models.Company;
 import com.bred.rms.models.Role;
@@ -9,11 +10,13 @@ import com.bred.rms.security.Module;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.file.Path;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -31,6 +34,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class LocalApiServerTest {
     private static final ObjectMapper JSON = new ObjectMapper();
     private static final HttpClient HTTP = HttpClient.newHttpClient();
+
+    @TempDir
+    Path dataDirectory;
 
     @Test
     void authenticatesAndServesJavaDashboardDataOnlyForTheTrustedRenderer() throws Exception {
@@ -74,6 +80,73 @@ class LocalApiServerTest {
                     .DELETE().build());
             assertEquals(204, signedOutResponse.statusCode());
             assertNull(backend.current());
+        }
+    }
+
+    @Test
+    void updatesOnlyTheSignedInAccountName() throws Exception {
+        FakeBackend backend = new FakeBackend();
+        try (LocalApiServer api = LocalApiServer.startForTesting(backend)) {
+            LocalApiServer.RendererBootstrap bootstrap = api.rendererBootstrap();
+            URI origin = URI.create(bootstrap.origin());
+
+            HttpResponse<String> signedOut = send(apiRequest(origin, bootstrap.token(), "/api/v1/account")
+                    .header("Content-Type", "application/json")
+                    .PUT(HttpRequest.BodyPublishers.ofString("{\"fullName\":\"New Name\"}"))
+                    .build());
+            assertEquals(401, signedOut.statusCode());
+
+            backend.current = backend.user;
+            HttpResponse<String> invalidName = send(apiRequest(origin, bootstrap.token(), "/api/v1/account")
+                    .header("Content-Type", "application/json")
+                    .PUT(HttpRequest.BodyPublishers.ofString("{\"fullName\":\"  \"}"))
+                    .build());
+            assertEquals(400, invalidName.statusCode());
+            assertEquals("Test User", backend.current.fullName());
+
+            HttpResponse<String> updated = send(apiRequest(origin, bootstrap.token(), "/api/v1/account")
+                    .header("Content-Type", "application/json")
+                    .PUT(HttpRequest.BodyPublishers.ofString("{\"fullName\":\"  New Name  \"}"))
+                    .build());
+            assertEquals(200, updated.statusCode());
+            JsonNode updatedProfile = JSON.readTree(updated.body()).path("user");
+            assertEquals("New Name", updatedProfile.path("fullName").asText());
+            assertEquals("user@example.test", updatedProfile.path("email").asText());
+            assertEquals("admin", updatedProfile.path("role").asText());
+            assertEquals("New Name", backend.current.fullName());
+        }
+    }
+
+    @Test
+    void persistsTheOwnNameForLocalAccounts() throws Exception {
+        try (LocalApiServer api = LocalApiServer.start(AppContext.createLocal(dataDirectory))) {
+            LocalApiServer.RendererBootstrap bootstrap = api.rendererBootstrap();
+            URI origin = URI.create(bootstrap.origin());
+            HttpResponse<String> signedIn = send(apiRequest(origin, bootstrap.token())
+                    .header("Content-Type", "application/json")
+                    .POST(HttpRequest.BodyPublishers.ofString(
+                            "{\"email\":\"admin@rms.local\",\"password\":\"admin123\"}"))
+                    .build());
+            assertEquals(200, signedIn.statusCode());
+
+            HttpResponse<String> updated = send(apiRequest(origin, bootstrap.token(), "/api/v1/account")
+                    .header("Content-Type", "application/json")
+                    .PUT(HttpRequest.BodyPublishers.ofString("{\"fullName\":\"Local Account Name\"}"))
+                    .build());
+            assertEquals(200, updated.statusCode());
+            assertEquals("Local Account Name", JSON.readTree(updated.body()).path("user").path("fullName").asText());
+        }
+
+        try (LocalApiServer api = LocalApiServer.start(AppContext.createLocal(dataDirectory))) {
+            LocalApiServer.RendererBootstrap bootstrap = api.rendererBootstrap();
+            URI origin = URI.create(bootstrap.origin());
+            HttpResponse<String> signedIn = send(apiRequest(origin, bootstrap.token())
+                    .header("Content-Type", "application/json")
+                    .POST(HttpRequest.BodyPublishers.ofString(
+                            "{\"email\":\"admin@rms.local\",\"password\":\"admin123\"}"))
+                    .build());
+            assertEquals(200, signedIn.statusCode());
+            assertEquals("Local Account Name", JSON.readTree(signedIn.body()).path("user").path("fullName").asText());
         }
     }
 
@@ -453,6 +526,13 @@ class LocalApiServerTest {
         }
 
         @Override public User current() { return current; }
+
+        @Override public User updateAccountName(String fullName) throws AuthException {
+            if (current == null) throw new AuthException("Please sign in again.");
+            current = new User(current.id(), fullName, current.email(), current.role(), current.active(),
+                    current.accountStatus(), current.createdAt(), current.companyName(), current.companyId());
+            return current;
+        }
 
         @Override public void logout() { current = null; }
 

@@ -7,6 +7,7 @@ describe('Sidebar', () => {
 
   it('uses the source sidebar width and filters navigation by the signed-in role', () => {
     const onNavigate = vi.fn();
+    const onAccountClick = vi.fn();
     const { container } = render(
       <Sidebar
         role="encoder"
@@ -15,6 +16,7 @@ describe('Sidebar', () => {
         companyName="BRED Company"
         activeModule="DASHBOARD"
         onNavigate={onNavigate}
+        onAccountClick={onAccountClick}
       />,
     );
 
@@ -33,6 +35,9 @@ describe('Sidebar', () => {
     expect(screen.queryByRole('button', { name: 'Activity Log' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Companies' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'History' })).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'ACCOUNT' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Account details for Riley Encoder' }));
+    expect(onAccountClick).toHaveBeenCalledOnce();
 
     const financialGroup = within(screen.getByRole('navigation', { name: 'Main navigation' }))
       .getByRole('region', { name: 'FINANCIAL & OPERATIONS' });
@@ -54,6 +59,7 @@ describe('Sidebar', () => {
         companyName="BRED Company"
         activeModule="ROYALTIES"
         onNavigate={vi.fn()}
+        onAccountClick={vi.fn()}
       />,
     );
 
@@ -70,11 +76,13 @@ describe('Sidebar', () => {
         companyName="BRED Company"
         activeModule="DASHBOARD"
         onNavigate={vi.fn()}
+        onAccountClick={vi.fn()}
       />,
     );
 
     const creator = renderSidebar('creator');
-    expect(screen.getAllByRole('button').map((button) => button.textContent?.trim())).toEqual([
+    expect(within(screen.getByRole('navigation', { name: 'Main navigation' }))
+      .getAllByRole('button').map((button) => button.textContent?.trim())).toEqual([
       'Dashboard',
       'Custom Messages',
       'Ducky',

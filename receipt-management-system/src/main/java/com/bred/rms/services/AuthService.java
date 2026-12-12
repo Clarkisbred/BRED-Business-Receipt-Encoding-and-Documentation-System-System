@@ -158,6 +158,24 @@ public final class AuthService implements AuthApi {
         }
     }
 
+    @Override
+    public synchronized User updateFullName(String fullName) throws AuthException {
+        User user = current;
+        if (user == null) throw new AuthException("Please sign in again.");
+        String normalizedName = fullName == null ? "" : fullName.trim();
+        if (normalizedName.isEmpty()) throw new AuthException("Full name is required.");
+        if (normalizedName.length() > 200) throw new AuthException("Full name cannot exceed 200 characters.");
+        try {
+            users.updateOwnFullName(normalizedName);
+        } catch (RepositoryException error) {
+            throw new AuthException(error.getMessage() == null
+                    ? "Your account name could not be saved." : error.getMessage());
+        }
+        current = new User(user.id(), normalizedName, user.email(), user.role(), user.active(),
+                user.accountStatus(), user.createdAt(), user.companyName(), user.companyId());
+        return current;
+    }
+
     private AuthException fail(String message) {
         sessions.clear();
         current = null;

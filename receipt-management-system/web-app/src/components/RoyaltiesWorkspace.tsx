@@ -877,7 +877,7 @@ export function RoyaltiesWorkspace({ page, saving, onAction }: RoyaltiesWorkspac
                   <span>Billing Amount (PHP) <strong aria-hidden="true">*</strong></span>
                   <MoneyInput required value={formValues.billing_amount} onChange={(value) => updateForm('billing_amount', value)} disabled={saving || autoBillingAmount} />
                 </label>
-                <label className="module-field">
+                <label className="module-field royalties-auto-calculate">
                   <span><input type="checkbox" aria-label="Auto-calculate billing amount" checked={autoBillingAmount} onChange={(event) => changeBillingAmountMode(event.target.checked)} disabled={saving} /> Auto-calculate billing amount</span>
                 </label>
                 <label className="module-field">

@@ -1,6 +1,7 @@
 package com.bred.rms.local;
 
 import com.bred.rms.models.User;
+import com.bred.rms.repositories.RepositoryException;
 import com.bred.rms.services.AuthApi;
 import com.bred.rms.services.AuthException;
 
@@ -32,6 +33,24 @@ public final class LocalAuth implements AuthApi {
     @Override public User current() { return current; }
 
     @Override public void logout() { current = null; }
+
+    @Override
+    public synchronized User updateFullName(String fullName) throws AuthException {
+        User user = current;
+        if (user == null) throw new AuthException("Please sign in again.");
+        String normalizedName = fullName == null ? "" : fullName.trim();
+        if (normalizedName.isEmpty()) throw new AuthException("Full name is required.");
+        if (normalizedName.length() > 200) throw new AuthException("Full name cannot exceed 200 characters.");
+        try {
+            db.users().updateOwnFullName(normalizedName);
+        } catch (RepositoryException error) {
+            throw new AuthException(error.getMessage() == null
+                    ? "Your account name could not be saved." : error.getMessage());
+        }
+        current = new User(user.id(), normalizedName, user.email(), user.role(), user.active(),
+                user.accountStatus(), user.createdAt(), user.companyName(), user.companyId());
+        return current;
+    }
 
     @Override
     public void changePassword(String newPassword) throws AuthException {

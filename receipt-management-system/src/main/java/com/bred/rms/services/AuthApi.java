@@ -19,6 +19,11 @@ public interface AuthApi {
                 + "For local accounts, contact your Creator.");
     }
 
+    /** Changes the signed-in user's own display name. */
+    default User updateFullName(String fullName) throws AuthException {
+        throw new AuthException("Account details cannot be changed.");
+    }
+
     /** The signed-in user, or null. */
     User current();
 

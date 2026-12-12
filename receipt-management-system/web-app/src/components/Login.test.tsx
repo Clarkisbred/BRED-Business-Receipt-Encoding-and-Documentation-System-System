@@ -29,6 +29,7 @@ describe('React sign-in screen', () => {
       configurationError: null,
       signIn,
       signOut: vi.fn(),
+      updateAccountName: vi.fn().mockResolvedValue(undefined),
       clearMessage: vi.fn(),
     });
   });

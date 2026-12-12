@@ -27,6 +27,11 @@ public interface UserRepository {
     /** Updates name, role and active flag (admin only; the last active admin is protected by the database). */
     void update(UUID id, String fullName, Role role, boolean active);
 
+    /** Updates only the signed-in user's own name. */
+    default void updateOwnFullName(String fullName) {
+        throw new RepositoryException("Updating your account name is unavailable.", false);
+    }
+
     /** Permanently deletes an account. Creator-only. */
     default void delete(UUID id) {
         throw new RepositoryException("Account deletion is not available.", false);

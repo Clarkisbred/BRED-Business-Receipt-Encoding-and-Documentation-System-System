@@ -295,6 +295,8 @@ public final class LocalApiServer implements AutoCloseable {
             String method = exchange.getRequestMethod();
             if ("/api/v1/session".equals(path)) {
                 handleSession(exchange, method);
+            } else if ("/api/v1/account".equals(path)) {
+                handleAccount(exchange, method);
             } else if ("/api/v1/password-reset".equals(path)) {
                 handlePasswordReset(exchange, method);
             } else if ("/api/v1/registration/companies".equals(path)) {
@@ -524,6 +526,35 @@ public final class LocalApiServer implements AutoCloseable {
             backend.logout();
         }
         exchange.sendResponseHeaders(204, -1);
+    }
+
+    private void handleAccount(HttpExchange exchange, String method) throws IOException, RequestException {
+        if (!"PUT".equals(method)) {
+            methodNotAllowed(exchange, "PUT");
+            return;
+        }
+        JsonNode request = readJson(exchange);
+        if (!request.path("fullName").isTextual()) {
+            sendError(exchange, 400, "invalid_request", "Enter your full name.");
+            return;
+        }
+        String fullName = request.path("fullName").asText().trim();
+        if (fullName.isEmpty() || fullName.length() > 200) {
+            sendError(exchange, 400, "invalid_request",
+                    fullName.isEmpty() ? "Full name is required." : "Full name cannot exceed 200 characters.");
+            return;
+        }
+        synchronized (sessionLock) {
+            if (backend.current() == null) {
+                sendError(exchange, 401, "signed_out", "Sign in to continue.");
+                return;
+            }
+            try {
+                sendJson(exchange, 200, new SessionResponse(profile(backend.updateAccountName(fullName))));
+            } catch (AuthException error) {
+                sendError(exchange, 400, "account_update_failed", error.getMessage());
+            }
+        }
     }
 
     private void handleRegistrationCompanies(HttpExchange exchange, String method) throws IOException {
@@ -952,6 +983,10 @@ public final class LocalApiServer implements AutoCloseable {
 
         @Override public User current() {
             return context.currentUser.get();
+        }
+
+        @Override public User updateAccountName(String fullName) throws AuthException {
+            return context.auth.updateFullName(fullName);
         }
 
         @Override public User restoreSession() throws AuthException {

@@ -114,6 +114,12 @@ public final class SupabaseUserRepository implements UserRepository {
         } catch (SupabaseException e) { throw SupabaseErrors.translate(e); }
     }
 
+    @Override public void updateOwnFullName(String fullName) {
+        try {
+            rest.rpc("update_own_profile_name", Map.of("p_full_name", fullName));
+        } catch (SupabaseException e) { throw SupabaseErrors.translate(e); }
+    }
+
     @Override public void delete(UUID id) {
         try {
             rest.invokeFunction("admin-delete-user", Map.of("user_id", id.toString()));
