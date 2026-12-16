@@ -764,6 +764,13 @@ public final class LocalApiServer implements AutoCloseable {
                 if (!failure.isNetwork()) throw failure;
                 sendError(exchange, 503, "network_unavailable",
                         "The Cloud Database could not be reached. BRED could not confirm the result; check the record before retrying.");
+            } catch (IllegalStateException failure) {
+                if (module != Module.DUCKY
+                        || !(failure.getCause() instanceof com.bred.rms.ai.AIProviderException aiFailure)) {
+                    throw failure;
+                }
+                LOGGER.log(Level.WARNING, "The Ducky AI request failed.", failure);
+                sendError(exchange, 502, "ai_request_failed", aiFailure.getMessage());
             }
         }
     }

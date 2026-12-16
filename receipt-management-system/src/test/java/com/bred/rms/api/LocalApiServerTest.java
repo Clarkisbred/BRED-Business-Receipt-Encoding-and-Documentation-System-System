@@ -1,5 +1,6 @@
 package com.bred.rms.api;
 
+import com.bred.rms.ai.AIProviderException;
 import com.bred.rms.config.AppContext;
 import com.bred.rms.models.AccountStatus;
 import com.bred.rms.models.Company;
@@ -335,6 +336,29 @@ class LocalApiServerTest {
     }
 
     @Test
+    void returnsSafeDuckyProviderErrorsToTheRenderer() throws Exception {
+        FakeBackend backend = new FakeBackend();
+        backend.current = backend.user;
+        backend.moduleActionFailure = new IllegalStateException(
+                "Ducky request failed", new AIProviderException("Groq rate limit reached. Wait briefly, then try again."));
+        try (LocalApiServer api = LocalApiServer.startForTesting(backend)) {
+            LocalApiServer.RendererBootstrap bootstrap = api.rendererBootstrap();
+            URI origin = URI.create(bootstrap.origin());
+            HttpResponse<String> response = send(apiRequest(origin, bootstrap.token(), "/api/v1/modules/DUCKY")
+                    .header("Content-Type", "application/json")
+                    .POST(HttpRequest.BodyPublishers.ofString(
+                            "{\"action\":\"ask\",\"values\":{\"question\":\"hi\"}}"))
+                    .build());
+
+            assertEquals(502, response.statusCode());
+            JsonNode error = JSON.readTree(response.body());
+            assertEquals("ai_request_failed", error.path("code").asText());
+            assertEquals("Groq rate limit reached. Wait briefly, then try again.",
+                    error.path("message").asText());
+        }
+    }
+
+    @Test
     void routesProjectLocationSearchThroughAuthenticatedBackend() throws Exception {
         FakeBackend backend = new FakeBackend();
         backend.current = backend.user;
@@ -516,6 +540,7 @@ class LocalApiServerTest {
         private char[] registrationPassword;
         private String passwordResetEmail;
         private User current;
+        private RuntimeException moduleActionFailure;
 
         @Override public User login(String email, char[] password) throws AuthException {
             loginCalls++;
@@ -567,6 +592,7 @@ class LocalApiServerTest {
         @Override public LocalApiServer.ModulePageData moduleAction(Module module, String action, String id,
                                                                       JsonNode values) {
             lastModuleAction = action;
+            if (moduleActionFailure != null) throw moduleActionFailure;
             if (!"save".equals(action) && !"ask".equals(action)) {
                 throw new IllegalArgumentException("Invalid action.");
             }
